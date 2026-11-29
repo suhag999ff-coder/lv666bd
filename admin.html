@@ -8,17 +8,15 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="admin.css">
 <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-storage-compat.js"></script>
 </head>
 <body>
 
-<!-- ═══ LOGIN PAGE ═══ -->
 <div id="loginPage" class="ad-login">
   <div class="ad-login-card">
-    <div class="ad-login-logo">
-      <span class="ad-brand">LV<b>666</b></span>
-    </div>
+    <div class="ad-login-logo"><span class="ad-brand">LV<b>666</b></span></div>
     <h2 class="ad-login-title">Admin Portal</h2>
     <p class="ad-login-sub">Sign in to manage your platform</p>
     <div class="ad-login-field">
@@ -36,7 +34,6 @@
   </div>
 </div>
 
-<!-- ═══ MAIN PANEL ═══ -->
 <div id="mainApp" class="ad-app hidden-el">
   <aside class="ad-sidebar" id="adSidebar">
     <div class="ad-sb-head">
@@ -59,7 +56,7 @@
     <div class="ad-sb-foot">
       <div class="ad-admin-info">
         <div class="ad-av">A</div>
-        <div><b>Admin</b><small><i class="fas fa-circle" style="font-size:6px;color:#22c55e"></i> Online</small></div>
+        <div><b>Admin</b><small><i class="fas fa-circle" style="font-size:6px;color:#22c55e"></i> <span id="connStatus">Online</span></small></div>
       </div>
       <i class="fas fa-right-from-bracket ad-logout" onclick="adLogout()" title="Logout"></i>
     </div>
@@ -75,39 +72,19 @@
     </header>
     <div class="ad-body">
 
-      <!-- DASHBOARD -->
       <div id="tab-dashboard" class="ad-tab-content">
         <div class="ad-stats">
-          <div class="ad-stat">
-            <div class="ad-stat-icon blue"><i class="fas fa-users"></i></div>
-            <div><small>Total Users</small><b id="stUsers">0</b></div>
-          </div>
-          <div class="ad-stat">
-            <div class="ad-stat-icon green"><i class="fas fa-wallet"></i></div>
-            <div><small>Total Balance</small><b id="stBalance">৳0</b></div>
-          </div>
-          <div class="ad-stat">
-            <div class="ad-stat-icon yellow"><i class="fas fa-clock"></i></div>
-            <div><small>Pending Deposit</small><b id="stPending">0</b></div>
-          </div>
-          <div class="ad-stat">
-            <div class="ad-stat-icon red"><i class="fas fa-comments"></i></div>
-            <div><small>Active Chats</small><b id="stChats">0</b></div>
-          </div>
+          <div class="ad-stat"><div class="ad-stat-icon blue"><i class="fas fa-users"></i></div><div><small>Total Users</small><b id="stUsers">0</b></div></div>
+          <div class="ad-stat"><div class="ad-stat-icon green"><i class="fas fa-wallet"></i></div><div><small>Total Balance</small><b id="stBalance">৳0</b></div></div>
+          <div class="ad-stat"><div class="ad-stat-icon yellow"><i class="fas fa-clock"></i></div><div><small>Pending Deposit</small><b id="stPending">0</b></div></div>
+          <div class="ad-stat"><div class="ad-stat-icon red"><i class="fas fa-comments"></i></div><div><small>Active Chats</small><b id="stChats">0</b></div></div>
         </div>
         <div class="ad-two-col">
-          <div class="ad-card">
-            <h3 class="ad-card-title"><i class="fas fa-user-plus" style="color:#3b82f6"></i> Recent Users</h3>
-            <div id="recentUsers" class="ad-recent-list"></div>
-          </div>
-          <div class="ad-card">
-            <h3 class="ad-card-title"><i class="fas fa-money-bill-trend-up" style="color:#22c55e"></i> Recent Deposits</h3>
-            <div id="recentDeposits" class="ad-recent-list"></div>
-          </div>
+          <div class="ad-card"><h3 class="ad-card-title"><i class="fas fa-user-plus" style="color:#3b82f6"></i> Recent Users</h3><div id="recentUsers" class="ad-recent-list"></div></div>
+          <div class="ad-card"><h3 class="ad-card-title"><i class="fas fa-money-bill-trend-up" style="color:#22c55e"></i> Recent Deposits</h3><div id="recentDeposits" class="ad-recent-list"></div></div>
         </div>
       </div>
 
-      <!-- USERS -->
       <div id="tab-users" class="ad-tab-content hidden-el">
         <div class="ad-card">
           <div class="ad-toolbar">
@@ -121,21 +98,16 @@
           </div>
           <div class="ad-table-wrap">
             <table class="ad-table">
-              <thead>
-                <tr><th>User</th><th>Phone</th><th>Balance</th><th>Status</th><th>Joined</th><th>Actions</th></tr>
-              </thead>
+              <thead><tr><th>User</th><th>Phone</th><th>Balance</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
               <tbody id="usersTable"></tbody>
             </table>
           </div>
         </div>
       </div>
 
-      <!-- LIVE CHAT -->
       <div id="tab-chat" class="ad-tab-content hidden-el">
         <div class="ad-chat-layout">
-          <div class="ad-chat-list" id="chatList">
-            <div class="ad-chat-empty">Select a conversation</div>
-          </div>
+          <div class="ad-chat-list" id="chatList"><div class="ad-chat-empty">Select a conversation</div></div>
           <div class="ad-chat-main">
             <div class="ad-chat-header">
               <div class="ad-av" id="chatHeaderAv">?</div>
@@ -150,7 +122,6 @@
         </div>
       </div>
 
-      <!-- DEPOSITS -->
       <div id="tab-deposits" class="ad-tab-content hidden-el">
         <div class="ad-card">
           <div class="ad-tabs" id="depTabs">
@@ -168,7 +139,6 @@
         </div>
       </div>
 
-      <!-- WITHDRAWS -->
       <div id="tab-withdraws" class="ad-tab-content hidden-el">
         <div class="ad-card">
           <div class="ad-tabs" id="withTabs">
@@ -186,30 +156,14 @@
         </div>
       </div>
 
-      <!-- ═══════════ GAME CONTROL ═══════════ -->
       <div id="tab-gamecontrol" class="ad-tab-content hidden-el">
-
-        <!-- Live Status Bar -->
         <div class="gc-live-bar">
-          <div class="gc-live-item">
-            <i class="fas fa-circle" style="color:#22c55e;font-size:10px"></i>
-            <div><small>System</small><b>Online</b></div>
-          </div>
-          <div class="gc-live-item">
-            <i class="fas fa-plane" style="color:#f59e0b"></i>
-            <div><small>Last Aviator</small><b id="gcLastAviator">—</b></div>
-          </div>
-          <div class="gc-live-item">
-            <i class="fas fa-dice" style="color:#a855f7"></i>
-            <div><small>Last Wingo</small><b id="gcLastWingo">—</b></div>
-          </div>
-          <div class="gc-live-item">
-            <i class="fas fa-clock" style="color:#3b82f6"></i>
-            <div><small>Last Update</small><b id="gcLastUpdate">—</b></div>
-          </div>
+          <div class="gc-live-item"><i class="fas fa-circle" style="color:#22c55e;font-size:10px"></i><div><small>System</small><b id="gcSystem">Online</b></div></div>
+          <div class="gc-live-item"><i class="fas fa-plane" style="color:#f59e0b"></i><div><small>Last Aviator</small><b id="gcLastAviator">—</b></div></div>
+          <div class="gc-live-item"><i class="fas fa-dice" style="color:#a855f7"></i><div><small>Last Wingo</small><b id="gcLastWingo">—</b></div></div>
+          <div class="gc-live-item"><i class="fas fa-clock" style="color:#3b82f6"></i><div><small>Last Update</small><b id="gcLastUpdate">—</b></div></div>
         </div>
 
-        <!-- Sub-tabs -->
         <div class="ad-tabs" id="gcTabs">
           <button class="on" onclick="gcSwitch('aviator',this)"><i class="fas fa-plane"></i> Aviator</button>
           <button onclick="gcSwitch('wingo',this)"><i class="fas fa-dice"></i> Wingo</button>
@@ -218,7 +172,6 @@
           <button onclick="gcSwitch('slots',this)"><i class="fas fa-gamepad"></i> Slots RTP</button>
         </div>
 
-        <!-- ===== AVIATOR ===== -->
         <div id="gc-aviator" class="gc-panel">
           <div class="ad-two-col">
             <div class="ad-card">
@@ -227,13 +180,11 @@
                 <label class="ad-switch"><input type="checkbox" id="gc-av-manual" onchange="gcSetMode('aviator',this.checked)"><span></span></label>
                 <div><b>Manual Mode</b><small>Force exact crash multiplier on every round</small></div>
               </div>
-
               <div id="gc-av-active" class="gc-active-box hidden-el">
                 <i class="fas fa-lock"></i>
-                <div><small>Active Force</small><b id="gc-av-active-val">—</b></div>
+                <div><small>Next Round Will Crash At</small><b id="gc-av-active-val">—</b></div>
                 <button onclick="gcClearForce('aviator')" class="gc-clear-btn">Clear</button>
               </div>
-
               <label class="ad-label">Quick Presets</label>
               <div class="gc-preset-grid">
                 <button onclick="gcAvPreset(1.0)">1.0x</button>
@@ -245,31 +196,24 @@
                 <button onclick="gcAvPreset(10.0)">10.0x</button>
                 <button onclick="gcAvPreset(50.0)">50.0x</button>
               </div>
-
               <label class="ad-label" style="margin-top:14px">Custom Crash Value</label>
               <div style="display:flex;gap:8px">
                 <input type="number" step="0.1" min="1" id="gc-av-value" class="ad-input" placeholder="e.g. 2.5" style="margin:0">
-                <button class="ad-btn-primary" onclick="gcAvForce()" style="width:auto;padding:11px 20px;flex-shrink:0">
-                  <i class="fas fa-rocket"></i> Force
-                </button>
+                <button class="ad-btn-primary" onclick="gcAvForce()" style="width:auto;padding:11px 20px;flex-shrink:0"><i class="fas fa-rocket"></i> Force</button>
               </div>
-
               <hr style="border:none;border-top:1px solid #DDE5EE;margin:18px 0">
               <label class="ad-label">Auto Mode Range (min / max)</label>
               <div style="display:flex;gap:8px">
                 <input type="number" step="0.1" min="1" id="gc-av-min" class="ad-input" placeholder="Min (1.0)" style="margin:0">
                 <input type="number" step="0.1" min="1" id="gc-av-max" class="ad-input" placeholder="Max (100)" style="margin:0">
               </div>
-              <button class="ad-btn-ghost" style="width:100%;margin-top:8px" onclick="gcAvSaveRange()">
-                <i class="fas fa-save"></i> Save Range
-              </button>
+              <button class="ad-btn-ghost" style="width:100%;margin-top:8px" onclick="gcAvSaveRange()"><i class="fas fa-save"></i> Save Range</button>
             </div>
-
             <div class="ad-card">
               <h3 class="ad-card-title"><i class="fas fa-chart-line" style="color:#3b82f6"></i> Live Status</h3>
               <div class="gc-stat-list">
                 <div class="gc-stat-item"><span>Current Mode</span><b id="gc-av-mode">Auto</b></div>
-                <div class="gc-stat-item"><span>Active Force</span><b id="gc-av-pending">—</b></div>
+                <div class="gc-stat-item"><span>Next Crash (Forced)</span><b id="gc-av-pending">—</b></div>
                 <div class="gc-stat-item"><span>Last Crash</span><b id="gc-av-last">—</b></div>
                 <div class="gc-stat-item"><span>Last Time</span><b id="gc-av-lasttime">—</b></div>
               </div>
@@ -279,7 +223,6 @@
           </div>
         </div>
 
-        <!-- ===== WINGO ===== -->
         <div id="gc-wingo" class="gc-panel hidden-el">
           <div class="ad-two-col">
             <div class="ad-card">
@@ -288,27 +231,19 @@
                 <label class="ad-switch"><input type="checkbox" id="gc-wg-manual" onchange="gcSetMode('wingo',this.checked)"><span></span></label>
                 <div><b>Manual Mode</b><small>Force next result every round</small></div>
               </div>
-
               <div id="gc-wg-active" class="gc-active-box hidden-el">
                 <i class="fas fa-lock"></i>
-                <div><small>Active Force</small><b id="gc-wg-active-val">—</b></div>
+                <div><small>Next Result Will Be</small><b id="gc-wg-active-val">—</b></div>
                 <button onclick="gcClearForce('wingo')" class="gc-clear-btn">Clear</button>
               </div>
-
               <label class="ad-label">Force Next Number (0–9)</label>
               <div class="gc-num-grid">
-                <button onclick="gcWgForce(0)">0</button>
-                <button onclick="gcWgForce(1)">1</button>
-                <button onclick="gcWgForce(2)">2</button>
-                <button onclick="gcWgForce(3)">3</button>
-                <button onclick="gcWgForce(4)">4</button>
-                <button onclick="gcWgForce(5)">5</button>
-                <button onclick="gcWgForce(6)">6</button>
-                <button onclick="gcWgForce(7)">7</button>
-                <button onclick="gcWgForce(8)">8</button>
-                <button onclick="gcWgForce(9)">9</button>
+                <button onclick="gcWgForce(0)">0</button><button onclick="gcWgForce(1)">1</button>
+                <button onclick="gcWgForce(2)">2</button><button onclick="gcWgForce(3)">3</button>
+                <button onclick="gcWgForce(4)">4</button><button onclick="gcWgForce(5)">5</button>
+                <button onclick="gcWgForce(6)">6</button><button onclick="gcWgForce(7)">7</button>
+                <button onclick="gcWgForce(8)">8</button><button onclick="gcWgForce(9)">9</button>
               </div>
-
               <label class="ad-label" style="margin-top:14px">Or Force Color</label>
               <div class="gc-num-grid" style="grid-template-columns:1fr 1fr 1fr">
                 <button onclick="gcWgForceColor('green')" style="background:#dcfce7;color:#15803d">Green</button>
@@ -316,12 +251,11 @@
                 <button onclick="gcWgForceColor('red')" style="background:#fee2e2;color:#b91c1c">Red</button>
               </div>
             </div>
-
             <div class="ad-card">
               <h3 class="ad-card-title"><i class="fas fa-chart-line" style="color:#3b82f6"></i> Live Status</h3>
               <div class="gc-stat-list">
                 <div class="gc-stat-item"><span>Current Mode</span><b id="gc-wg-mode">Auto</b></div>
-                <div class="gc-stat-item"><span>Active Force</span><b id="gc-wg-pending">—</b></div>
+                <div class="gc-stat-item"><span>Next Result (Forced)</span><b id="gc-wg-pending">—</b></div>
                 <div class="gc-stat-item"><span>Last Result</span><b id="gc-wg-last">—</b></div>
                 <div class="gc-stat-item"><span>Last Time</span><b id="gc-wg-lasttime">—</b></div>
               </div>
@@ -329,7 +263,6 @@
           </div>
         </div>
 
-        <!-- ===== CHICKEN ROAD ===== -->
         <div id="gc-chickenroad" class="gc-panel hidden-el">
           <div class="ad-card">
             <h3 class="ad-card-title"><i class="fas fa-road" style="color:#22c55e"></i> Chicken Road — Bomb Layout Control</h3>
@@ -337,25 +270,17 @@
               <label class="ad-switch"><input type="checkbox" id="gc-cr-manual" onchange="gcSetMode('chickenroad',this.checked)"><span></span></label>
               <div><b>Manual Mode</b><small>Force bomb positions for every round</small></div>
             </div>
-
             <div id="gc-cr-active" class="gc-active-box hidden-el">
               <i class="fas fa-bomb"></i>
-              <div><small>Active Bombs</small><b id="gc-cr-active-val">—</b></div>
+              <div><small>Next Round Bombs</small><b id="gc-cr-active-val">—</b></div>
               <button onclick="gcClearForce('chickenroad')" class="gc-clear-btn">Clear</button>
             </div>
-
-            <label class="ad-label">Next Bomb Positions (comma-separated lane numbers)</label>
+            <label class="ad-label">Next Bomb Positions (comma-separated lane numbers 1-12)</label>
             <input type="text" id="gc-cr-bombs" class="ad-input" placeholder="e.g. 2,5,8,11">
-            <button class="ad-btn-primary" style="width:100%;margin-top:8px" onclick="gcCrForce()">
-              <i class="fas fa-bomb"></i> Force Next Round
-            </button>
-            <p style="font-size:12px;color:#5B7B9A;margin-top:12px">
-              <i class="fas fa-info-circle"></i> Lane numbers start from 1. If manual mode is on and no force is set, a random layout will be generated.
-            </p>
+            <button class="ad-btn-primary" style="width:100%;margin-top:8px" onclick="gcCrForce()"><i class="fas fa-bomb"></i> Force Next Round</button>
           </div>
         </div>
 
-        <!-- ===== MINES ===== -->
         <div id="gc-mines" class="gc-panel hidden-el">
           <div class="ad-card">
             <h3 class="ad-card-title"><i class="fas fa-bomb" style="color:#ef4444"></i> Mines — Position Control</h3>
@@ -363,53 +288,38 @@
               <label class="ad-switch"><input type="checkbox" id="gc-mn-manual" onchange="gcSetMode('mines',this.checked)"><span></span></label>
               <div><b>Manual Mode</b><small>Fixed mine grid positions</small></div>
             </div>
-
             <div id="gc-mn-active" class="gc-active-box hidden-el">
               <i class="fas fa-bomb"></i>
-              <div><small>Active Mines</small><b id="gc-mn-active-val">—</b></div>
+              <div><small>Next Round Mines</small><b id="gc-mn-active-val">—</b></div>
               <button onclick="gcClearForce('mines')" class="gc-clear-btn">Clear</button>
             </div>
-
-            <label class="ad-label">Next Mine Positions (comma-separated grid cells, 1–25)</label>
+            <label class="ad-label">Next Mine Positions (comma-separated grid cells 1-25)</label>
             <input type="text" id="gc-mn-pos" class="ad-input" placeholder="e.g. 1,4,7,10,13">
-            <button class="ad-btn-primary" style="width:100%;margin-top:8px" onclick="gcMnForce()">
-              <i class="fas fa-bomb"></i> Force Next Round
-            </button>
+            <button class="ad-btn-primary" style="width:100%;margin-top:8px" onclick="gcMnForce()"><i class="fas fa-bomb"></i> Force Next Round</button>
           </div>
         </div>
 
-        <!-- ===== SLOTS RTP ===== -->
         <div id="gc-slots" class="gc-panel hidden-el">
           <div class="ad-card">
             <h3 class="ad-card-title"><i class="fas fa-gamepad" style="color:#f59e0b"></i> Slots — RTP Control</h3>
-            <p style="font-size:13px;color:#5B7B9A;margin-bottom:16px">
-              Lower RTP = higher house edge. 100% = fair. 120% = player-friendly.
-            </p>
-            <input type="range" id="gc-sl-rtp" min="50" max="120" value="95"
-              oninput="document.getElementById('gc-sl-rtp-val').textContent=this.value+'%'" style="width:100%">
+            <p style="font-size:13px;color:#5B7B9A;margin-bottom:16px">Lower RTP = higher house edge. 100% = fair. 120% = player-friendly.</p>
+            <input type="range" id="gc-sl-rtp" min="50" max="120" value="95" oninput="document.getElementById('gc-sl-rtp-val').textContent=this.value+'%'" style="width:100%">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
               <span style="font-size:12px;color:#5B7B9A">50%</span>
               <b id="gc-sl-rtp-val" style="font-size:22px;color:#4A8CD3">95%</b>
               <span style="font-size:12px;color:#5B7B9A">120%</span>
             </div>
-            <button class="ad-btn-primary" style="width:100%;margin-top:16px" onclick="gcSlSave()">
-              <i class="fas fa-save"></i> Save RTP
-            </button>
+            <button class="ad-btn-primary" style="width:100%;margin-top:16px" onclick="gcSlSave()"><i class="fas fa-save"></i> Save RTP</button>
           </div>
         </div>
 
-        <!-- ═══ DANGER ZONE ═══ -->
         <div class="ad-card" style="margin-top:16px;border:1.5px solid #fecaca">
           <h3 class="ad-card-title" style="color:#b91c1c"><i class="fas fa-triangle-exclamation"></i> Danger Zone</h3>
           <p style="font-size:13px;color:#5B7B9A;margin-bottom:12px">Reset all game control back to auto/random mode.</p>
-          <button onclick="gcResetAll()" class="ad-btn-ghost" style="background:#fee2e2;color:#b91c1c;border-color:#fecaca">
-            <i class="fas fa-rotate-left"></i> Reset All Games to Auto
-          </button>
+          <button onclick="gcResetAll()" class="ad-btn-ghost" style="background:#fee2e2;color:#b91c1c;border-color:#fecaca"><i class="fas fa-rotate-left"></i> Reset All Games to Auto</button>
         </div>
-
       </div>
 
-      <!-- GAMES -->
       <div id="tab-games" class="ad-tab-content hidden-el">
         <div class="ad-card">
           <div class="ad-toolbar">
@@ -420,7 +330,6 @@
         </div>
       </div>
 
-      <!-- BANNERS -->
       <div id="tab-banners" class="ad-tab-content hidden-el">
         <div class="ad-card">
           <div class="ad-toolbar">
@@ -431,7 +340,6 @@
         </div>
       </div>
 
-      <!-- NOTIFICATIONS -->
       <div id="tab-notifications" class="ad-tab-content hidden-el">
         <div class="ad-two-col">
           <div class="ad-card">
@@ -452,34 +360,24 @@
         </div>
       </div>
 
-      <!-- SETTINGS -->
       <div id="tab-settings" class="ad-tab-content hidden-el">
         <div class="ad-settings-grid">
           <div class="ad-card">
             <h3 class="ad-card-title"><i class="fas fa-coins" style="color:#eab308"></i> Payment Limits</h3>
-            <label class="ad-label">Min Deposit (৳)</label>
-            <input id="setMinDep" type="number" class="ad-input">
-            <label class="ad-label">Max Deposit (৳)</label>
-            <input id="setMaxDep" type="number" class="ad-input">
-            <label class="ad-label">Min Withdraw (৳)</label>
-            <input id="setMinWith" type="number" class="ad-input">
-            <label class="ad-label">Turnover Multiplier</label>
-            <input id="setTurnover" type="number" step="0.1" class="ad-input">
-            <label class="ad-label">Jackpot Number (৳)</label>
-            <input id="setJackpot" type="number" class="ad-input">
+            <label class="ad-label">Min Deposit (৳)</label><input id="setMinDep" type="number" class="ad-input">
+            <label class="ad-label">Max Deposit (৳)</label><input id="setMaxDep" type="number" class="ad-input">
+            <label class="ad-label">Min Withdraw (৳)</label><input id="setMinWith" type="number" class="ad-input">
+            <label class="ad-label">Turnover Multiplier</label><input id="setTurnover" type="number" step="0.1" class="ad-input">
+            <label class="ad-label">Jackpot Number (৳)</label><input id="setJackpot" type="number" class="ad-input">
           </div>
           <div class="ad-card">
             <h3 class="ad-card-title"><i class="fas fa-credit-card" style="color:#22c55e"></i> Payment Methods</h3>
             <div class="ad-pm">
-              <div class="ad-pm-head"><b>bKash</b>
-                <label class="ad-switch"><input type="checkbox" id="setBkashOn"><span></span></label>
-              </div>
+              <div class="ad-pm-head"><b>bKash</b><label class="ad-switch"><input type="checkbox" id="setBkashOn"><span></span></label></div>
               <input id="setBkashNum" placeholder="bKash Number" class="ad-input">
             </div>
             <div class="ad-pm">
-              <div class="ad-pm-head"><b>Nagad</b>
-                <label class="ad-switch"><input type="checkbox" id="setNagadOn"><span></span></label>
-              </div>
+              <div class="ad-pm-head"><b>Nagad</b><label class="ad-switch"><input type="checkbox" id="setNagadOn"><span></span></label></div>
               <input id="setNagadNum" placeholder="Nagad Number" class="ad-input">
             </div>
             <label class="ad-label" style="margin-top:14px">Deposit Bonus %</label>
@@ -487,18 +385,9 @@
           </div>
           <div class="ad-card">
             <h3 class="ad-card-title"><i class="fas fa-tools" style="color:#ef4444"></i> Platform</h3>
-            <div class="ad-switch-row">
-              <div><b>Maintenance Mode</b><small>Block all user access</small></div>
-              <label class="ad-switch"><input type="checkbox" id="setMaintenance"><span></span></label>
-            </div>
-            <div class="ad-switch-row">
-              <div><b>Registration Open</b><small>Allow new signups</small></div>
-              <label class="ad-switch"><input type="checkbox" id="setRegOpen"><span></span></label>
-            </div>
-            <div class="ad-switch-row">
-              <div><b>Withdraw Enabled</b><small>Allow withdraw requests</small></div>
-              <label class="ad-switch"><input type="checkbox" id="setWithOn"><span></span></label>
-            </div>
+            <div class="ad-switch-row"><div><b>Maintenance Mode</b><small>Block all user access</small></div><label class="ad-switch"><input type="checkbox" id="setMaintenance"><span></span></label></div>
+            <div class="ad-switch-row"><div><b>Registration Open</b><small>Allow new signups</small></div><label class="ad-switch"><input type="checkbox" id="setRegOpen"><span></span></label></div>
+            <div class="ad-switch-row"><div><b>Withdraw Enabled</b><small>Allow withdraw requests</small></div><label class="ad-switch"><input type="checkbox" id="setWithOn"><span></span></label></div>
           </div>
           <div class="ad-card">
             <h3 class="ad-card-title"><i class="fas fa-save" style="color:#3b82f6"></i> Save Changes</h3>
@@ -508,16 +397,12 @@
         </div>
       </div>
 
-      <!-- SECURITY -->
       <div id="tab-security" class="ad-tab-content hidden-el">
         <div class="ad-card" style="max-width:520px">
           <h3 class="ad-card-title"><i class="fas fa-key" style="color:#ef4444"></i> Change Admin Password</h3>
-          <label class="ad-label">Current Password</label>
-          <input id="secCurr" type="password" class="ad-input">
-          <label class="ad-label">New Password</label>
-          <input id="secNew" type="password" class="ad-input">
-          <label class="ad-label">Confirm New Password</label>
-          <input id="secConf" type="password" class="ad-input">
+          <label class="ad-label">Current Password</label><input id="secCurr" type="password" class="ad-input">
+          <label class="ad-label">New Password</label><input id="secNew" type="password" class="ad-input">
+          <label class="ad-label">Confirm New Password</label><input id="secConf" type="password" class="ad-input">
           <button onclick="changeAdminPass()" class="ad-btn-primary" style="width:100%;margin-top:12px">Update Password</button>
         </div>
       </div>
@@ -526,13 +411,9 @@
   </main>
 </div>
 
-<!-- MODAL -->
 <div id="adModal" class="ad-modal hidden-el" onclick="if(event.target===this)adModalClose()">
   <div class="ad-modal-box">
-    <div class="ad-modal-head">
-      <h3 id="adModalTitle">Modal</h3>
-      <i class="fas fa-xmark" onclick="adModalClose()"></i>
-    </div>
+    <div class="ad-modal-head"><h3 id="adModalTitle">Modal</h3><i class="fas fa-xmark" onclick="adModalClose()"></i></div>
     <div id="adModalBody"></div>
   </div>
 </div>

@@ -13,87 +13,59 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
-/* ─── Avatars (apnar original if any) ─── */
-window.AVATARS = window.AVATARS || [];
+firebase.auth().signInAnonymously().catch(e => console.warn('Auth:', e.message));
 
-/* ─── State ─── */
+db.ref('.info/connected').on('value', s => {
+  window.__fbConnected = s.val() === true;
+});
+
 const S = {
   uid: null, phone: null, user: {}, settings: {}, banners: {}, notifs: {},
-  chats: {}, unreadAdmin: 0,
-  aviator: { state: 'idle', multiplier: 1, bet: 0, cashedOut: false, crashAt: 0, timer: null },
-  wingo: { timer: null, bets: [] },
-  mines: { active: false, mines: [], revealed: [], bet: 0 },
-  chicken: { active: false, bombs: [], lane: 0, bet: 0 },
-  slots: { spinning: false }
+  chats: {}, unreadAdmin: 0, chatOpen: false,
+  aviator: { state:'idle', multiplier:1, bet:0, cashedOut:false, crashAt:0, timer:null },
+  wingo: { timer:null, bets:[] },
+  mines: { active:false, mines:[], revealed:[], bet:0 },
+  chicken: { active:false, bombs:[], lane:0, bet:0 },
+  slots: { spinning:false }
 };
 
-/* ─── Helpers ─── */
 const $ = sel => document.querySelector(sel);
-const el = (tag, attrs, ...kids) => {
-  const e = document.createElement(tag);
-  if (attrs) for (const k in attrs) {
-    if (k === 'class') e.className = attrs[k];
-    else if (k === 'html') e.innerHTML = attrs[k];
-    else if (k.startsWith('on') && typeof attrs[k] === 'function') e.addEventListener(k.slice(2), attrs[k]);
-    else e.setAttribute(k, attrs[k]);
-  }
-  kids.flat().forEach(c => e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c));
-  return e;
-};
-const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const n = v => { const x = Number(v); return isNaN(x) ? 0 : x; };
 const fmt = v => n(v).toFixed(2);
 const now = () => Date.now();
 
-function toast(msg, type = 'info') {
+function toast(msg, type='info') {
   const t = document.createElement('div');
-  t.style.cssText = `position:fixed;top:20px;right:20px;z-index:99999;padding:14px 22px;border-radius:10px;font:600 13px Inter,sans-serif;color:#fff;background:${type === 'success' ? '#16a34a' : type === 'error' ? '#dc2626' : '#1e293b'};box-shadow:0 10px 25px rgba(0,0,0,.2);animation:slideIn .3s ease;max-width:calc(100vw - 40px);`;
+  t.style.cssText = `position:fixed;top:20px;right:20px;z-index:99999;padding:14px 22px;border-radius:10px;font:600 13px Inter,sans-serif;color:#fff;background:${type==='success'?'#16a34a':type==='error'?'#dc2626':'#1e293b'};box-shadow:0 10px 25px rgba(0,0,0,.2);max-width:calc(100vw - 40px);`;
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2600);
 }
-if (!document.getElementById('app-toast-style')) {
-  const st = document.createElement('style');
-  st.id = 'app-toast-style';
-  st.textContent = '@keyframes slideIn{from{transform:translateX(400px);opacity:0}to{transform:translateX(0);opacity:1}}';
-  document.head.appendChild(st);
-}
 
-/* ═══════════════════════════════════════════════════════════
-   AUTH
-   ═══════════════════════════════════════════════════════════ */
+/* AUTH */
 async function login() {
   const phoneRaw = ($('#login-phone')?.value || '').trim();
-  if (!phoneRaw || phoneRaw.length < 6) return toast('Enter valid phone number', 'error');
+  if (!phoneRaw || phoneRaw.length < 6) return toast('Enter valid phone number','error');
   const uid = 'u_' + phoneRaw.replace(/\D/g, '');
   const userRef = db.ref('users/' + uid);
   const snap = await userRef.once('value');
   let user = snap.val();
-
   if (!user) {
-    if (S.settings.regOpen === false) return toast('Registration is closed', 'error');
-    user = {
-      phone: phoneRaw,
-      nickname: 'Player' + phoneRaw.slice(-4),
-      balance: 0, vip: 0, status: 'active', joined: now()
-    };
+    if (S.settings.regOpen === false) return toast('Registration closed','error');
+    user = { phone:phoneRaw, nickname:'Player'+phoneRaw.slice(-4), balance:0, vip:0, status:'active', joined:now() };
     await userRef.set(user);
   }
-
-  if (user.status === 'blocked') return toast('Account blocked. Contact support.', 'error');
-
+  if (user.status === 'blocked') return toast('Account blocked','error');
   S.uid = uid;
   S.phone = user.phone || phoneRaw;
   localStorage.setItem('lvUid', uid);
   localStorage.setItem('lvPhone', S.phone);
-
-  await db.ref('chats/' + uid).update({ phone: S.phone, uid });
-
+  await db.ref('chats/' + uid).update({ phone:S.phone, uid });
   attachListeners();
   renderApp();
   toast('Welcome, ' + (user.nickname || S.phone), 'success');
 }
-
 function logout() {
   if (!confirm('Logout?')) return;
   if (S.chatOpen) closeChat();
@@ -102,17 +74,12 @@ function logout() {
   location.reload();
 }
 
-/* ═══════════════════════════════════════════════════════════
-   LISTENERS
-   ═══════════════════════════════════════════════════════════ */
+/* LISTENERS */
 function attachListeners() {
   db.ref('users/' + S.uid).on('value', s => {
     S.user = s.val() || {};
     updateBalanceUI();
-    if (S.user.status === 'blocked') {
-      toast('Account blocked by admin', 'error');
-      setTimeout(logout, 1500);
-    }
+    if (S.user.status === 'blocked') { toast('Blocked by admin','error'); setTimeout(logout,1500); }
   });
   db.ref('settings').on('value', s => { S.settings = s.val() || {}; });
   db.ref('banners').on('value', s => { S.banners = s.val() || {}; });
@@ -127,26 +94,19 @@ function attachListeners() {
   });
 }
 
-/* ═══════════════════════════════════════════════════════════
-   APP LAYOUT
-   ═══════════════════════════════════════════════════════════ */
+/* APP LAYOUT */
 function renderApp() {
   const app = $('#app');
   app.innerHTML = `
     <div style="max-width:480px;margin:0 auto;min-height:100vh;background:#f4f5f8;padding-bottom:80px;font-family:Inter,sans-serif">
       <header style="background:linear-gradient(135deg,#4A8CD3,#3A78BD);padding:18px 16px;display:flex;justify-content:space-between;align-items:center;color:#fff;position:sticky;top:0;z-index:100">
-        <div>
-          <div style="font-size:11px;opacity:.8">Balance</div>
-          <div id="hdr-balance" style="font-size:22px;font-weight:800">৳0.00</div>
-        </div>
+        <div><div style="font-size:11px;opacity:.8">Balance</div><div id="hdr-balance" style="font-size:22px;font-weight:800">৳0.00</div></div>
         <div style="display:flex;gap:10px;align-items:center">
           <button onclick="openNotifications()" style="background:rgba(255,255,255,.15);border:none;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;position:relative">
             <i class="fas fa-bell"></i>
             <span id="notif-badge" style="display:none;position:absolute;top:2px;right:2px;background:#ef4444;color:#fff;font-size:9px;font-weight:700;padding:1px 5px;border-radius:99px"></span>
           </button>
-          <button onclick="logout()" style="background:rgba(255,255,255,.15);border:none;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer">
-            <i class="fas fa-right-from-bracket"></i>
-          </button>
+          <button onclick="logout()" style="background:rgba(255,255,255,.15);border:none;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer"><i class="fas fa-right-from-bracket"></i></button>
         </div>
       </header>
       <main id="main-view" style="padding:16px"></main>
@@ -165,7 +125,6 @@ function renderApp() {
   updateBalanceUI();
   showTab('home');
 }
-
 function updateBalanceUI() {
   const b = $('#hdr-balance');
   if (b) b.textContent = '৳' + fmt(S.user.balance);
@@ -182,20 +141,17 @@ function updateNotifBadge() {
 function updateHomeNotifs() {
   const el2 = document.getElementById('home-notifs');
   if (!el2) return;
-  const list = Object.values(S.notifs || {}).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 3);
+  const list = Object.values(S.notifs || {}).sort((a,b)=>(b.time||0)-(a.time||0)).slice(0,3);
   el2.innerHTML = list.length
-    ? list.map(nn => `
-      <div style="padding:8px 0;border-bottom:1px solid #f1f5f9">
+    ? list.map(nn=>`<div style="padding:8px 0;border-bottom:1px solid #f1f5f9">
         <div style="font-weight:700;font-size:12px;color:#00305F">${esc(nn.title)}</div>
         <div style="font-size:11px;color:#5B7B9A;margin-top:2px">${esc(nn.body)}</div>
       </div>`).join('')
     : '<div style="color:#94a3b8;font-size:12px;text-align:center;padding:8px 0">No announcements</div>';
 }
-
 function showTab(tab) {
   document.querySelectorAll('.nav-tab').forEach(b => {
-    const on = b.dataset.tab === tab;
-    b.style.color = on ? '#4A8CD3' : '#94a3b8';
+    b.style.color = b.dataset.tab === tab ? '#4A8CD3' : '#94a3b8';
   });
   const v = $('#main-view');
   if (tab === 'home') { v.innerHTML = viewHome(); updateHomeNotifs(); }
@@ -204,70 +160,54 @@ function showTab(tab) {
   else if (tab === 'profile') v.innerHTML = viewProfile();
 }
 
-/* ═══════════════════════════════════════════════════════════
-   VIEWS
-   ═══════════════════════════════════════════════════════════ */
+/* VIEWS */
 function viewHome() {
-  const banners = Object.values(S.banners || {}).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const banners = Object.values(S.banners || {}).sort((a,b)=>(a.order||0)-(b.order||0));
   const bannerHtml = banners.length
     ? `<div style="display:flex;gap:10px;overflow-x:auto;margin-bottom:16px;padding-bottom:6px;scrollbar-width:none">
-        ${banners.map(b => `<img src="${esc(b.img)}" style="height:100px;border-radius:12px;flex-shrink:0">`).join('')}
+        ${banners.map(b=>`<img src="${esc(b.img)}" style="height:100px;border-radius:12px;flex-shrink:0">`).join('')}
        </div>` : '';
   const games = [
-    { key: 'aviator', name: 'Aviator', icon: 'plane', color: '#f59e0b' },
-    { key: 'wingo', name: 'Wingo', icon: 'dice', color: '#a855f7' },
-    { key: 'mines', name: 'Mines', icon: 'bomb', color: '#ef4444' },
-    { key: 'chickenroad', name: 'Chicken Road', icon: 'road', color: '#22c55e' },
-    { key: 'slots', name: 'Slots', icon: 'gamepad', color: '#3b82f6' }
+    {key:'aviator',name:'Aviator',icon:'plane',color:'#f59e0b'},
+    {key:'wingo',name:'Wingo',icon:'dice',color:'#a855f7'},
+    {key:'mines',name:'Mines',icon:'bomb',color:'#ef4444'},
+    {key:'chickenroad',name:'Chicken Road',icon:'road',color:'#22c55e'},
+    {key:'slots',name:'Slots',icon:'gamepad',color:'#3b82f6'}
   ];
-  return `
-    ${bannerHtml}
+  return `${bannerHtml}
     <h3 style="font-size:15px;font-weight:700;margin-bottom:10px;color:#00305F">Quick Play</h3>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
-      ${games.map(g => `
-        <div onclick="launchGame('${g.key}')" style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px;cursor:pointer;text-align:center">
-          <i class="fas fa-${g.icon}" style="font-size:28px;color:${g.color};margin-bottom:8px"></i>
-          <div style="font-weight:700;font-size:13px;color:#00305F">${g.name}</div>
-        </div>`).join('')}
+      ${games.map(g=>`<div onclick="launchGame('${g.key}')" style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px;cursor:pointer;text-align:center">
+        <i class="fas fa-${g.icon}" style="font-size:28px;color:${g.color};margin-bottom:8px"></i>
+        <div style="font-weight:700;font-size:13px;color:#00305F">${g.name}</div>
+      </div>`).join('')}
     </div>
     <h3 style="font-size:15px;font-weight:700;margin:16px 0 10px;color:#00305F">Announcements</h3>
-    <div id="home-notifs" style="background:#fff;border-radius:12px;padding:14px;border:1px solid #DDE5EE"></div>
-  `;
+    <div id="home-notifs" style="background:#fff;border-radius:12px;padding:14px;border:1px solid #DDE5EE"></div>`;
 }
-
 function viewGames() {
   const games = [
-    { key: 'aviator', name: 'Aviator', icon: 'plane', color: '#f59e0b', desc: 'Crash multiplier' },
-    { key: 'wingo', name: 'Wingo', icon: 'dice', color: '#a855f7', desc: 'Number lottery' },
-    { key: 'mines', name: 'Mines', icon: 'bomb', color: '#ef4444', desc: 'Mine field' },
-    { key: 'chickenroad', name: 'Chicken Road', icon: 'road', color: '#22c55e', desc: 'Step through' },
-    { key: 'slots', name: 'Slots', icon: 'gamepad', color: '#3b82f6', desc: 'Spin to win' }
+    {key:'aviator',name:'Aviator',icon:'plane',color:'#f59e0b',desc:'Crash multiplier'},
+    {key:'wingo',name:'Wingo',icon:'dice',color:'#a855f7',desc:'Number lottery'},
+    {key:'mines',name:'Mines',icon:'bomb',color:'#ef4444',desc:'Mine field'},
+    {key:'chickenroad',name:'Chicken Road',icon:'road',color:'#22c55e',desc:'Step through'},
+    {key:'slots',name:'Slots',icon:'gamepad',color:'#3b82f6',desc:'Spin to win'}
   ];
-  return `
-    <h3 style="font-size:15px;font-weight:700;margin-bottom:10px;color:#00305F">All Games</h3>
+  return `<h3 style="font-size:15px;font-weight:700;margin-bottom:10px;color:#00305F">All Games</h3>
     <div style="display:grid;gap:10px">
-      ${games.map(g => `
-        <div onclick="launchGame('${g.key}')" style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px;cursor:pointer;display:flex;align-items:center;gap:14px">
-          <div style="width:50px;height:50px;border-radius:12px;background:${g.color}20;display:flex;align-items:center;justify-content:center">
-            <i class="fas fa-${g.icon}" style="font-size:22px;color:${g.color}"></i>
-          </div>
-          <div style="flex:1">
-            <div style="font-weight:700;color:#00305F">${g.name}</div>
-            <div style="font-size:12px;color:#5B7B9A">${g.desc}</div>
-          </div>
-          <i class="fas fa-chevron-right" style="color:#94a3b8"></i>
-        </div>`).join('')}
-    </div>
-  `;
+      ${games.map(g=>`<div onclick="launchGame('${g.key}')" style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px;cursor:pointer;display:flex;align-items:center;gap:14px">
+        <div style="width:50px;height:50px;border-radius:12px;background:${g.color}20;display:flex;align-items:center;justify-content:center"><i class="fas fa-${g.icon}" style="font-size:22px;color:${g.color}"></i></div>
+        <div style="flex:1"><div style="font-weight:700;color:#00305F">${g.name}</div><div style="font-size:12px;color:#5B7B9A">${g.desc}</div></div>
+        <i class="fas fa-chevron-right" style="color:#94a3b8"></i>
+      </div>`).join('')}
+    </div>`;
 }
-
 function viewWallet() {
   const minD = S.settings.minDeposit || 100;
   const minW = S.settings.minWithdraw || 500;
   const hasBkash = S.settings.bkash?.on !== false;
   const hasNagad = S.settings.nagad?.on !== false;
-  return `
-    <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:20px;text-align:center;margin-bottom:14px">
+  return `<div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:20px;text-align:center;margin-bottom:14px">
       <div style="font-size:12px;color:#5B7B9A">Current Balance</div>
       <div style="font-size:32px;font-weight:800;color:#4A8CD3">৳${fmt(S.user.balance)}</div>
     </div>
@@ -275,8 +215,7 @@ function viewWallet() {
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px">
       <label style="font-size:12px;color:#5B7B9A">Method</label>
       <select id="dep-method" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
-        ${hasBkash ? '<option value="bkash">bKash</option>' : ''}
-        ${hasNagad ? '<option value="nagad">Nagad</option>' : ''}
+        ${hasBkash?'<option value="bkash">bKash</option>':''}${hasNagad?'<option value="nagad">Nagad</option>':''}
       </select>
       <label style="font-size:12px;color:#5B7B9A">Amount (min ৳${minD})</label>
       <input id="dep-amount" type="number" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
@@ -284,110 +223,89 @@ function viewWallet() {
     </div>
     <h3 style="font-size:15px;font-weight:700;margin:16px 0 10px;color:#00305F">Withdraw</h3>
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px">
-      ${S.settings.withdrawOn === false ? '<div style="color:#dc2626;font-weight:700">Withdraw disabled by admin</div>' : `
+      ${S.settings.withdrawOn === false ? '<div style="color:#dc2626;font-weight:700">Withdraw disabled</div>' : `
       <label style="font-size:12px;color:#5B7B9A">Method</label>
       <select id="wit-method" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
-        ${hasBkash ? '<option value="bkash">bKash</option>' : ''}
-        ${hasNagad ? '<option value="nagad">Nagad</option>' : ''}
+        ${hasBkash?'<option value="bkash">bKash</option>':''}${hasNagad?'<option value="nagad">Nagad</option>':''}
       </select>
       <label style="font-size:12px;color:#5B7B9A">Your Number</label>
       <input id="wit-number" type="tel" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
       <label style="font-size:12px;color:#5B7B9A">Amount (min ৳${minW})</label>
       <input id="wit-amount" type="number" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
-      <button onclick="submitWithdraw()" style="width:100%;padding:12px;background:#16a34a;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Request Withdraw</button>
-      `}
-    </div>
-  `;
+      <button onclick="submitWithdraw()" style="width:100%;padding:12px;background:#16a34a;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Request Withdraw</button>`}
+    </div>`;
 }
-
 function viewProfile() {
-  return `
-    <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:20px;text-align:center;margin-bottom:14px">
-      <div style="width:70px;height:70px;border-radius:50%;background:#4A8CD3;color:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;margin:0 auto 12px">${esc((S.user.nickname || S.phone || 'U').charAt(0))}</div>
-      <div style="font-weight:700;font-size:16px;color:#00305F">${esc(S.user.nickname || 'Player')}</div>
-      <div style="font-size:12px;color:#5B7B9A">${esc(S.phone || '')}</div>
-      <div style="font-size:12px;color:#5B7B9A;margin-top:4px">UID: ${esc(S.uid || '')}</div>
+  return `<div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:20px;text-align:center;margin-bottom:14px">
+      <div style="width:70px;height:70px;border-radius:50%;background:#4A8CD3;color:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;margin:0 auto 12px">${esc((S.user.nickname||S.phone||'U').charAt(0))}</div>
+      <div style="font-weight:700;font-size:16px;color:#00305F">${esc(S.user.nickname||'Player')}</div>
+      <div style="font-size:12px;color:#5B7B9A">${esc(S.phone||'')}</div>
+      <div style="font-size:12px;color:#5B7B9A;margin-top:4px">UID: ${esc(S.uid||'')}</div>
     </div>
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px">
       <label style="font-size:12px;color:#5B7B9A">Nickname</label>
-      <input id="prof-nick" value="${esc(S.user.nickname || '')}" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
+      <input id="prof-nick" value="${esc(S.user.nickname||'')}" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
       <button onclick="saveProfile()" style="width:100%;padding:12px;background:#4A8CD3;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Save</button>
-    </div>
-  `;
+    </div>`;
 }
 
-/* ═══════════════════════════════════════════════════════════
-   WALLET ACTIONS
-   ═══════════════════════════════════════════════════════════ */
+/* WALLET ACTIONS */
 async function submitDeposit() {
   const method = $('#dep-method').value;
   const amount = n($('#dep-amount').value);
-  const min = S.settings.minDeposit || 100;
-  const max = S.settings.maxDeposit || 25000;
-  if (amount < min) return toast(`Minimum deposit ৳${min}`, 'error');
-  if (amount > max) return toast(`Maximum deposit ৳${max}`, 'error');
-  const num = S.settings[method]?.number || '';
-  if (!num) return toast('Payment number not configured. Contact admin.', 'error');
-  await db.ref('deposits').push({
-    uid: S.uid, phone: S.phone, amount, method, number: num, status: 'pending', time: now()
-  });
-  toast(`Send ৳${amount} to ${num} — admin will confirm`, 'success');
+  const min = S.settings.minDeposit||100;
+  const max = S.settings.maxDeposit||25000;
+  if (amount < min) return toast(`Min ৳${min}`,'error');
+  if (amount > max) return toast(`Max ৳${max}`,'error');
+  const num = S.settings[method]?.number||'';
+  if (!num) return toast('Number not configured','error');
+  await db.ref('deposits').push({uid:S.uid,phone:S.phone,amount,method,number:num,status:'pending',time:now()});
+  toast(`Send ৳${amount} to ${num}`,'success');
   $('#dep-amount').value = '';
 }
-
 async function submitWithdraw() {
   const method = $('#wit-method').value;
   const number = $('#wit-number').value.trim();
   const amount = n($('#wit-amount').value);
-  const min = S.settings.minWithdraw || 500;
-  if (amount < min) return toast(`Minimum withdraw ৳${min}`, 'error');
-  if (amount > n(S.user.balance)) return toast('Insufficient balance', 'error');
-  if (!number) return toast('Enter your number', 'error');
-  const ok = await db.ref('users/' + S.uid + '/balance').transaction(cur => {
+  const min = S.settings.minWithdraw||500;
+  if (amount < min) return toast(`Min ৳${min}`,'error');
+  if (amount > n(S.user.balance)) return toast('Insufficient balance','error');
+  if (!number) return toast('Enter number','error');
+  const ok = await db.ref('users/'+S.uid+'/balance').transaction(cur=>{
     if (n(cur) < amount) return;
     return n(cur) - amount;
   });
-  if (!ok.committed) return toast('Insufficient balance', 'error');
-  await db.ref('withdraws').push({
-    uid: S.uid, phone: S.phone, amount, number, method, status: 'pending', time: now()
-  });
-  toast('Withdraw requested', 'success');
+  if (!ok.committed) return toast('Insufficient balance','error');
+  await db.ref('withdraws').push({uid:S.uid,phone:S.phone,amount,number,method,status:'pending',time:now()});
+  toast('Withdraw requested','success');
   $('#wit-amount').value = '';
 }
-
 async function saveProfile() {
   const nick = $('#prof-nick').value.trim();
-  if (!nick) return toast('Nickname required', 'error');
-  await db.ref('users/' + S.uid + '/nickname').set(nick);
-  toast('Profile saved', 'success');
+  if (!nick) return toast('Nickname required','error');
+  await db.ref('users/'+S.uid+'/nickname').set(nick);
+  toast('Saved','success');
 }
 
-/* ═══════════════════════════════════════════════════════════
-   CHAT
-   ═══════════════════════════════════════════════════════════ */
+/* CHAT */
 function openChat() {
   if (S.chatOpen) return;
   S.chatOpen = true;
-  db.ref('chats/' + S.uid + '/unreadUser').set(false);
+  db.ref('chats/'+S.uid+'/unreadUser').set(false).catch(()=>{});
   const wrap = document.createElement('div');
   wrap.id = 'chat-wrap';
   wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:flex-end;justify-content:center';
-  wrap.innerHTML = `
-    <div style="width:100%;max-width:480px;height:80vh;background:#fff;border-radius:20px 20px 0 0;display:flex;flex-direction:column;overflow:hidden">
-      <div style="padding:14px 16px;background:#4A8CD3;color:#fff;display:flex;justify-content:space-between;align-items:center">
-        <div>
-          <div style="font-weight:700">Support Chat</div>
-          <div style="font-size:11px;opacity:.85">We typically reply fast</div>
-        </div>
-        <button onclick="closeChat()" style="background:rgba(255,255,255,.2);border:none;color:#fff;width:36px;height:36px;border-radius:50%;cursor:pointer"><i class="fas fa-xmark"></i></button>
-      </div>
-      <div id="chat-msgs" style="flex:1;overflow-y:auto;padding:14px;background:#f8fafc;display:flex;flex-direction:column;gap:8px"></div>
-      <div style="padding:10px;border-top:1px solid #DDE5EE;display:flex;gap:8px">
-        <input id="chat-input" placeholder="Type a message..." style="flex:1;padding:12px;border:1px solid #DDE5EE;border-radius:10px;font-size:14px" onkeyup="if(event.key==='Enter')sendChatMsg()">
-        <button onclick="sendChatMsg()" style="background:#4A8CD3;color:#fff;border:none;width:48px;border-radius:10px;cursor:pointer"><i class="fas fa-paper-plane"></i></button>
-      </div>
+  wrap.innerHTML = `<div style="width:100%;max-width:480px;height:80vh;background:#fff;border-radius:20px 20px 0 0;display:flex;flex-direction:column;overflow:hidden">
+    <div style="padding:14px 16px;background:#4A8CD3;color:#fff;display:flex;justify-content:space-between;align-items:center">
+      <div><div style="font-weight:700">Support Chat</div><div style="font-size:11px;opacity:.85">We typically reply fast</div></div>
+      <button onclick="closeChat()" style="background:rgba(255,255,255,.2);border:none;color:#fff;width:36px;height:36px;border-radius:50%;cursor:pointer"><i class="fas fa-xmark"></i></button>
     </div>
-  `;
+    <div id="chat-msgs" style="flex:1;overflow-y:auto;padding:14px;background:#f8fafc;display:flex;flex-direction:column;gap:8px"></div>
+    <div style="padding:10px;border-top:1px solid #DDE5EE;display:flex;gap:8px">
+      <input id="chat-input" placeholder="Type a message..." style="flex:1;padding:12px;border:1px solid #DDE5EE;border-radius:10px;font-size:14px" onkeyup="if(event.key==='Enter')sendChatMsg()">
+      <button onclick="sendChatMsg()" style="background:#4A8CD3;color:#fff;border:none;width:48px;border-radius:10px;cursor:pointer"><i class="fas fa-paper-plane"></i></button>
+    </div>
+  </div>`;
   document.body.appendChild(wrap);
   renderChatMessages();
 }
@@ -399,15 +317,14 @@ function closeChat() {
 function renderChatMessages() {
   const win = $('#chat-msgs');
   if (!win) return;
-  const arr = Object.entries(S.chats || {}).map(([id, m]) => ({ ...m, id }))
-    .sort((a, b) => (a.time || 0) - (b.time || 0));
-  win.innerHTML = arr.length ? arr.map(m => {
+  const arr = Object.entries(S.chats || {}).map(([id,m])=>({...m,id})).sort((a,b)=>(a.time||0)-(b.time||0));
+  win.innerHTML = arr.length ? arr.map(m=>{
     const mine = m.from === 'user';
-    return `<div style="max-width:78%;padding:10px 14px;border-radius:14px;font-size:13px;word-wrap:break-word;${mine ? 'align-self:flex-end;background:#4A8CD3;color:#fff' : 'align-self:flex-start;background:#fff;border:1px solid #DDE5EE;color:#00305F'}">
-      ${esc(m.text || '')}
-      <div style="font-size:10px;opacity:.6;margin-top:3px">${new Date(m.time || 0).toLocaleTimeString()}</div>
+    return `<div style="max-width:78%;padding:10px 14px;border-radius:14px;font-size:13px;word-wrap:break-word;${mine?'align-self:flex-end;background:#4A8CD3;color:#fff':'align-self:flex-start;background:#fff;border:1px solid #DDE5EE;color:#00305F'}">
+      ${esc(m.text||'')}
+      <div style="font-size:10px;opacity:.6;margin-top:3px">${new Date(m.time||0).toLocaleTimeString()}</div>
     </div>`;
-  }).join('') : '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:20px">Say hi to our support team 👋</div>';
+  }).join('') : '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:20px">Say hi 👋</div>';
   win.scrollTop = win.scrollHeight;
 }
 async function sendChatMsg() {
@@ -415,41 +332,35 @@ async function sendChatMsg() {
   const text = (inp?.value || '').trim();
   if (!text || !S.uid) return;
   inp.value = '';
-  await db.ref('chats/' + S.uid + '/messages').push({ from: 'user', text, time: now() });
-  await db.ref('chats/' + S.uid).update({
-    lastMsg: text, lastTime: now(), unreadAdmin: true, phone: S.phone
-  });
+  try {
+    await db.ref('chats/'+S.uid+'/messages').push({from:'user',text,time:now()});
+    await db.ref('chats/'+S.uid).update({lastMsg:text,lastTime:now(),unreadAdmin:true,phone:S.phone});
+  } catch(e) {
+    toast('Send failed: '+e.message,'error');
+  }
 }
 
-/* ═══════════════════════════════════════════════════════════
-   NOTIFICATIONS
-   ═══════════════════════════════════════════════════════════ */
+/* NOTIFICATIONS */
 function openNotifications() {
-  const list = Object.entries(S.notifs || {}).map(([id, nn]) => ({ ...nn, id }))
-    .sort((a, b) => (b.time || 0) - (a.time || 0));
+  const list = Object.entries(S.notifs || {}).map(([id,nn])=>({...nn,id})).sort((a,b)=>(b.time||0)-(a.time||0));
   const wrap = document.createElement('div');
   wrap.id = 'notif-wrap';
   wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
-  wrap.innerHTML = `
-    <div style="background:#fff;border-radius:16px;max-width:420px;width:100%;max-height:80vh;overflow-y:auto;padding:20px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-        <h3 style="font-size:16px;font-weight:800">Notifications</h3>
-        <i class="fas fa-xmark" style="cursor:pointer;color:#94a3b8" onclick="document.getElementById('notif-wrap').remove()"></i>
-      </div>
-      ${list.length ? list.map(nn => `
-        <div style="padding:12px;border:1px solid #DDE5EE;border-radius:10px;margin-bottom:8px">
-          <div style="font-weight:700;font-size:13px;color:#00305F">${esc(nn.title)}</div>
-          <div style="font-size:12px;color:#5B7B9A;margin-top:4px">${esc(nn.body)}</div>
-          <div style="font-size:10px;color:#94a3b8;margin-top:6px">${new Date(nn.time || 0).toLocaleString()}</div>
-        </div>`).join('') : '<div style="color:#94a3b8;text-align:center;padding:30px">No notifications</div>'}
+  wrap.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:420px;width:100%;max-height:80vh;overflow-y:auto;padding:20px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h3 style="font-size:16px;font-weight:800">Notifications</h3>
+      <i class="fas fa-xmark" style="cursor:pointer;color:#94a3b8" onclick="document.getElementById('notif-wrap').remove()"></i>
     </div>
-  `;
+    ${list.length ? list.map(nn=>`<div style="padding:12px;border:1px solid #DDE5EE;border-radius:10px;margin-bottom:8px">
+      <div style="font-weight:700;font-size:13px;color:#00305F">${esc(nn.title)}</div>
+      <div style="font-size:12px;color:#5B7B9A;margin-top:4px">${esc(nn.body)}</div>
+      <div style="font-size:10px;color:#94a3b8;margin-top:6px">${new Date(nn.time||0).toLocaleString()}</div>
+    </div>`).join('') : '<div style="color:#94a3b8;text-align:center;padding:30px">No notifications</div>'}
+  </div>`;
   document.body.appendChild(wrap);
 }
 
-/* ═══════════════════════════════════════════════════════════
-   GAME CONTROL READERS (Admin sets → Game obeys)
-   ═══════════════════════════════════════════════════════════ */
+/* GAME CONTROL READS */
 async function getAviatorCrash() {
   const snap = await db.ref('gameControl/aviator').once('value');
   const ctrl = snap.val() || {};
@@ -462,8 +373,8 @@ async function getAviatorCrash() {
     const max = Number(ctrl.maxCrash) || 100.0;
     crash = generateCrash(min, max);
   }
-  await db.ref('gameControl/aviator').update({ lastCrash: crash, lastCrashTime: now() });
-  await db.ref('gameControl/aviator/history').push({ crash, time: now() });
+  await db.ref('gameControl/aviator').update({lastCrash:crash,lastCrashTime:now()});
+  await db.ref('gameControl/aviator/history').push({crash,time:now()});
   return crash;
 }
 function generateCrash(min, max) {
@@ -476,7 +387,6 @@ function generateCrash(min, max) {
   else c = 50 + Math.random() * 50;
   return Math.min(Math.max(c, min), max);
 }
-
 async function getWingoResult() {
   const snap = await db.ref('gameControl/wingo').once('value');
   const ctrl = snap.val() || {};
@@ -490,15 +400,14 @@ async function getWingoResult() {
   } else {
     result = Math.floor(Math.random() * 10);
   }
-  await db.ref('gameControl/wingo').update({ lastResult: result, lastResultTime: now() });
+  await db.ref('gameControl/wingo').update({lastResult:result,lastResultTime:now()});
   return result;
 }
 function pickNumberForColor(color) {
-  const map = { green: [1, 3, 5, 7, 9], red: [0, 2, 4, 6, 8], violet: [0, 5] };
+  const map = {green:[1,3,5,7,9],red:[0,2,4,6,8],violet:[0,5]};
   const opts = map[color] || [0,1,2,3,4,5,6,7,8,9];
   return opts[Math.floor(Math.random() * opts.length)];
 }
-
 async function getMinesPositions() {
   const snap = await db.ref('gameControl/mines').once('value');
   const ctrl = snap.val() || {};
@@ -511,7 +420,6 @@ async function getMinesPositions() {
   while (set.size < 3) set.add(1 + Math.floor(Math.random() * 25));
   return [...set];
 }
-
 async function getChickenRoadBombs() {
   const snap = await db.ref('gameControl/chickenroad').once('value');
   const ctrl = snap.val() || {};
@@ -524,16 +432,13 @@ async function getChickenRoadBombs() {
   while (set.size < 4) set.add(1 + Math.floor(Math.random() * 12));
   return [...set];
 }
-
 async function getSlotsRTP() {
   const snap = await db.ref('gameControl/slots').once('value');
   const ctrl = snap.val() || {};
   return Number(ctrl.rtp) || 95;
 }
 
-/* ═══════════════════════════════════════════════════════════
-   GAME LAUNCHER
-   ═══════════════════════════════════════════════════════════ */
+/* GAME LAUNCHER */
 function launchGame(key) {
   const v = $('#main-view');
   if (key === 'aviator') v.innerHTML = viewAviator();
@@ -544,12 +449,9 @@ function launchGame(key) {
 }
 function backToGames() { showTab('games'); }
 
-/* ═══════════════════════════════════════════════════════════
-   AVIATOR
-   ═══════════════════════════════════════════════════════════ */
+/* AVIATOR */
 function viewAviator() {
-  return `
-    <button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
+  return `<button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
     <div style="background:linear-gradient(135deg,#1e293b,#0f172a);border-radius:16px;padding:30px;text-align:center;margin-bottom:14px;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center">
       <div id="av-mult" style="font-size:56px;font-weight:900;color:#22c55e">1.00x</div>
       <div id="av-status" style="color:#94a3b8;font-size:13px;margin-top:8px">Place a bet to start</div>
@@ -561,16 +463,15 @@ function viewAviator() {
         <button onclick="aviatorBet()" id="av-btn" style="flex:1;padding:14px;background:#4A8CD3;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Bet</button>
         <button onclick="aviatorCashout()" id="av-cashout" style="flex:1;padding:14px;background:#22c55e;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;display:none">Cashout</button>
       </div>
-    </div>
-  `;
+    </div>`;
 }
 async function aviatorBet() {
-  if (S.aviator.state === 'running') return toast('Round in progress', 'error');
+  if (S.aviator.state === 'running') return toast('Round in progress','error');
   const bet = n($('#av-bet').value);
-  if (bet < 1) return toast('Bet too small', 'error');
-  if (bet > n(S.user.balance)) return toast('Insufficient balance', 'error');
-  const r = await db.ref('users/' + S.uid + '/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
-  if (!r.committed) return toast('Insufficient balance', 'error');
+  if (bet < 1) return toast('Bet too small','error');
+  if (bet > n(S.user.balance)) return toast('Insufficient balance','error');
+  const r = await db.ref('users/'+S.uid+'/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
+  if (!r.committed) return toast('Insufficient balance','error');
   S.aviator.state = 'running';
   S.aviator.bet = bet;
   S.aviator.cashedOut = false;
@@ -583,17 +484,17 @@ async function aviatorBet() {
   const start = now();
   S.aviator.timer = setInterval(() => {
     const t = (now() - start) / 1000;
-    const mult = Math.pow(1.06, t * 2);
+    const mult = Math.pow(1.15, t);
     if (mult >= S.aviator.crashAt) {
       S.aviator.multiplier = S.aviator.crashAt;
       $('#av-mult').textContent = S.aviator.crashAt.toFixed(2) + 'x';
       $('#av-mult').style.color = '#ef4444';
-      $('#av-status').textContent = 'CRASHED!';
+      $('#av-status').textContent = '💥 CRASHED AT ' + S.aviator.crashAt.toFixed(2) + 'x';
       clearInterval(S.aviator.timer);
       S.aviator.state = 'idle';
       $('#av-btn').style.display = 'block';
       $('#av-cashout').style.display = 'none';
-      if (!S.aviator.cashedOut) toast('Lost ৳' + S.aviator.bet, 'error');
+      if (!S.aviator.cashedOut) toast('Crashed at ' + S.aviator.crashAt.toFixed(2) + 'x — Lost ৳' + S.aviator.bet, 'error');
     } else {
       S.aviator.multiplier = mult;
       $('#av-mult').textContent = mult.toFixed(2) + 'x';
@@ -604,19 +505,16 @@ async function aviatorCashout() {
   if (S.aviator.state !== 'running' || S.aviator.cashedOut) return;
   S.aviator.cashedOut = true;
   const win = S.aviator.bet * S.aviator.multiplier;
-  await db.ref('users/' + S.uid + '/balance').transaction(c => n(c) + win);
-  toast(`Won ৳${fmt(win)}`, 'success');
+  await db.ref('users/'+S.uid+'/balance').transaction(c => n(c) + win);
+  toast(`Won ৳${fmt(win)}`,'success');
   $('#av-cashout').style.display = 'none';
   $('#av-btn').style.display = 'block';
-  $('#av-status').textContent = `Cashed out at ${S.aviator.multiplier.toFixed(2)}x`;
+  $('#av-status').textContent = `Cashed at ${S.aviator.multiplier.toFixed(2)}x`;
 }
 
-/* ═══════════════════════════════════════════════════════════
-   WINGO
-   ═══════════════════════════════════════════════════════════ */
+/* WINGO */
 function viewWingo() {
-  return `
-    <button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
+  return `<button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px;text-align:center;margin-bottom:14px">
       <div style="font-size:12px;color:#5B7B9A">Next Round</div>
       <div id="wg-timer" style="font-size:32px;font-weight:900;color:#4A8CD3">--s</div>
@@ -625,7 +523,7 @@ function viewWingo() {
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px;margin-bottom:14px">
       <label style="font-size:12px;color:#5B7B9A">Pick Number (0-9)</label>
       <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0 14px">
-        ${[0,1,2,3,4,5,6,7,8,9].map(i => `<button onclick="wgPick('number',${i},9)" style="padding:12px;background:#f1f5f9;border:1px solid #DDE5EE;border-radius:8px;font-weight:800;cursor:pointer">${i}</button>`).join('')}
+        ${[0,1,2,3,4,5,6,7,8,9].map(i=>`<button onclick="wgPick('number',${i},9)" style="padding:12px;background:#f1f5f9;border:1px solid #DDE5EE;border-radius:8px;font-weight:800;cursor:pointer">${i}</button>`).join('')}
       </div>
       <label style="font-size:12px;color:#5B7B9A">Pick Color</label>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 14px">
@@ -636,17 +534,16 @@ function viewWingo() {
       <label style="font-size:12px;color:#5B7B9A">Bet Amount</label>
       <input id="wg-bet" type="number" value="10" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
       <div id="wg-picks" style="font-size:12px;color:#5B7B9A;margin-bottom:10px">No bet placed</div>
-    </div>
-  `;
+    </div>`;
 }
 function wgPick(type, value, mult) {
   const bet = n($('#wg-bet')?.value) || 10;
-  if (bet < 1) return toast('Bet too small', 'error');
-  if (bet > n(S.user.balance)) return toast('Insufficient balance', 'error');
-  S.wingo.bets.push({ type, value, mult, bet });
+  if (bet < 1) return toast('Bet too small','error');
+  if (bet > n(S.user.balance)) return toast('Insufficient balance','error');
+  S.wingo.bets.push({type,value,mult,bet});
   $('#wg-picks').textContent = `${S.wingo.bets.length} bet(s) placed`;
-  db.ref('users/' + S.uid + '/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
-  toast(`${type} ${value} — ৳${bet}`, 'success');
+  db.ref('users/'+S.uid+'/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
+  toast(`${type} ${value} — ৳${bet}`,'success');
   if (!S.wingo.timer) startWingoRound();
 }
 function startWingoRound() {
@@ -654,11 +551,7 @@ function startWingoRound() {
   const update = () => {
     const t = $('#wg-timer');
     if (t) t.textContent = left + 's';
-    if (left <= 0) {
-      clearInterval(S.wingo.timer);
-      S.wingo.timer = null;
-      runWingoResult();
-    }
+    if (left <= 0) { clearInterval(S.wingo.timer); S.wingo.timer = null; runWingoResult(); }
     left--;
   };
   update();
@@ -675,20 +568,17 @@ async function runWingoResult() {
     if (b.type === 'color' && b.value === color) win += b.bet * b.mult;
   });
   if (win > 0) {
-    await db.ref('users/' + S.uid + '/balance').transaction(c => n(c) + win);
-    toast(`Won ৳${fmt(win)}`, 'success');
+    await db.ref('users/'+S.uid+'/balance').transaction(c => n(c) + win);
+    toast(`Won ৳${fmt(win)}`,'success');
   }
   S.wingo.bets = [];
   const p = $('#wg-picks');
   if (p) p.textContent = 'No bet placed';
 }
 
-/* ═══════════════════════════════════════════════════════════
-   MINES
-   ═══════════════════════════════════════════════════════════ */
+/* MINES */
 function viewMines() {
-  return `
-    <button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
+  return `<button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px;text-align:center;margin-bottom:14px">
       <div style="font-size:12px;color:#5B7B9A">Multiplier</div>
       <div id="mn-mult" style="font-size:28px;font-weight:900;color:#22c55e">1.00x</div>
@@ -701,16 +591,15 @@ function viewMines() {
         <button onclick="minesStart()" style="flex:1;padding:14px;background:#4A8CD3;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Start</button>
         <button onclick="minesCashout()" style="flex:1;padding:14px;background:#22c55e;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Cashout</button>
       </div>
-    </div>
-  `;
+    </div>`;
 }
 function minesStart() {
-  if (S.mines.active) return toast('Round in progress', 'error');
+  if (S.mines.active) return toast('Round in progress','error');
   const bet = n($('#mn-bet').value);
-  if (bet < 1) return toast('Bet too small', 'error');
-  if (bet > n(S.user.balance)) return toast('Insufficient balance', 'error');
-  S.mines = { active: true, mines: [], revealed: [], bet };
-  db.ref('users/' + S.uid + '/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
+  if (bet < 1) return toast('Bet too small','error');
+  if (bet > n(S.user.balance)) return toast('Insufficient balance','error');
+  S.mines = {active:true,mines:[],revealed:[],bet};
+  db.ref('users/'+S.uid+'/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
   getMinesPositions().then(pos => { S.mines.mines = pos; renderMinesGrid(); });
 }
 function renderMinesGrid() {
@@ -723,8 +612,8 @@ function renderMinesGrid() {
     const show = revealed || (!S.mines.active && isMine);
     const btn = document.createElement('button');
     btn.onclick = () => minesReveal(i);
-    btn.style.cssText = `padding:20px 0;border:none;border-radius:8px;cursor:pointer;font-size:18px;font-weight:800;${show && isMine ? 'background:#fee2e2;color:#b91c1c' : show ? 'background:#dcfce7;color:#15803d' : 'background:#f1f5f9;color:#475569'}`;
-    btn.textContent = show ? (isMine ? '💣' : '💎') : '?';
+    btn.style.cssText = `padding:20px 0;border:none;border-radius:8px;cursor:pointer;font-size:18px;font-weight:800;${show&&isMine?'background:#fee2e2;color:#b91c1c':show?'background:#dcfce7;color:#15803d':'background:#f1f5f9;color:#475569'}`;
+    btn.textContent = show ? (isMine?'💣':'💎') : '?';
     grid.appendChild(btn);
   }
 }
@@ -734,12 +623,12 @@ function minesReveal(i) {
   if (S.mines.mines.includes(i)) {
     S.mines.active = false;
     renderMinesGrid();
-    toast('Hit a mine! Lost ৳' + S.mines.bet, 'error');
+    toast('Hit a mine! Lost ৳'+S.mines.bet,'error');
     return;
   }
   const mult = Math.pow(1.1, S.mines.revealed.length);
   const m = $('#mn-mult');
-  if (m) m.textContent = mult.toFixed(2) + 'x';
+  if (m) m.textContent = mult.toFixed(2)+'x';
   renderMinesGrid();
 }
 async function minesCashout() {
@@ -747,17 +636,14 @@ async function minesCashout() {
   const mult = Math.pow(1.1, S.mines.revealed.length);
   const win = S.mines.bet * mult;
   S.mines.active = false;
-  await db.ref('users/' + S.uid + '/balance').transaction(c => n(c) + win);
-  toast(`Won ৳${fmt(win)}`, 'success');
+  await db.ref('users/'+S.uid+'/balance').transaction(c => n(c) + win);
+  toast(`Won ৳${fmt(win)}`,'success');
   renderMinesGrid();
 }
 
-/* ═══════════════════════════════════════════════════════════
-   CHICKEN ROAD
-   ═══════════════════════════════════════════════════════════ */
+/* CHICKEN */
 function viewChicken() {
-  return `
-    <button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
+  return `<button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px;text-align:center;margin-bottom:14px">
       <div style="font-size:12px;color:#5B7B9A">Multiplier</div>
       <div id="cr-mult" style="font-size:28px;font-weight:900;color:#22c55e">1.00x</div>
@@ -771,16 +657,15 @@ function viewChicken() {
         <button onclick="chickenStart()" style="flex:1;padding:14px;background:#4A8CD3;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Start</button>
         <button onclick="chickenCashout()" style="flex:1;padding:14px;background:#22c55e;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Cashout</button>
       </div>
-    </div>
-  `;
+    </div>`;
 }
 function chickenStart() {
-  if (S.chicken.active) return toast('Round in progress', 'error');
+  if (S.chicken.active) return toast('Round in progress','error');
   const bet = n($('#cr-bet').value);
-  if (bet < 1) return toast('Bet too small', 'error');
-  if (bet > n(S.user.balance)) return toast('Insufficient balance', 'error');
-  S.chicken = { active: true, bombs: [], lane: 0, bet };
-  db.ref('users/' + S.uid + '/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
+  if (bet < 1) return toast('Bet too small','error');
+  if (bet > n(S.user.balance)) return toast('Insufficient balance','error');
+  S.chicken = {active:true,bombs:[],lane:0,bet};
+  db.ref('users/'+S.uid+'/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
   getChickenRoadBombs().then(pos => { S.chicken.bombs = pos; renderChickenGrid(); });
 }
 function renderChickenGrid() {
@@ -792,8 +677,8 @@ function renderChickenGrid() {
     const passed = i <= S.chicken.lane;
     const btn = document.createElement('button');
     btn.onclick = () => chickenStep(i);
-    btn.style.cssText = `padding:18px 0;border:none;border-radius:8px;cursor:pointer;font-size:16px;font-weight:800;${passed && isBomb ? 'background:#fee2e2;color:#b91c1c' : passed ? 'background:#dcfce7;color:#15803d' : 'background:#f1f5f9;color:#475569'}`;
-    btn.textContent = passed ? (isBomb ? '💣' : '🐔') : String(i);
+    btn.style.cssText = `padding:18px 0;border:none;border-radius:8px;cursor:pointer;font-size:16px;font-weight:800;${passed&&isBomb?'background:#fee2e2;color:#b91c1c':passed?'background:#dcfce7;color:#15803d':'background:#f1f5f9;color:#475569'}`;
+    btn.textContent = passed ? (isBomb?'💣':'🐔') : String(i);
     grid.appendChild(btn);
   }
 }
@@ -803,14 +688,14 @@ function chickenStep(i) {
     S.chicken.active = false;
     S.chicken.lane = i;
     renderChickenGrid();
-    toast('Hit a bomb! Lost ৳' + S.chicken.bet, 'error');
+    toast('Hit a bomb! Lost ৳'+S.chicken.bet,'error');
     return;
   }
   S.chicken.lane = i;
   const mult = Math.pow(1.15, S.chicken.lane);
   const m = $('#cr-mult');
   const l = $('#cr-lane');
-  if (m) m.textContent = mult.toFixed(2) + 'x';
+  if (m) m.textContent = mult.toFixed(2)+'x';
   if (l) l.textContent = `Lane: ${S.chicken.lane} / 12`;
   renderChickenGrid();
   if (S.chicken.lane === 12) chickenCashout();
@@ -820,8 +705,8 @@ async function chickenCashout() {
   const mult = Math.pow(1.15, S.chicken.lane);
   const win = S.chicken.bet * mult;
   S.chicken.active = false;
-  await db.ref('users/' + S.uid + '/balance').transaction(c => n(c) + win);
-  toast(`Won ৳${fmt(win)}`, 'success');
+  await db.ref('users/'+S.uid+'/balance').transaction(c => n(c) + win);
+  toast(`Won ৳${fmt(win)}`,'success');
   S.chicken.lane = 0;
   const m = $('#cr-mult');
   const l = $('#cr-lane');
@@ -830,12 +715,9 @@ async function chickenCashout() {
   renderChickenGrid();
 }
 
-/* ═══════════════════════════════════════════════════════════
-   SLOTS
-   ═══════════════════════════════════════════════════════════ */
+/* SLOTS */
 function viewSlots() {
-  return `
-    <button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
+  return `<button onclick="backToGames()" style="background:none;border:none;color:#4A8CD3;font-weight:700;cursor:pointer;margin-bottom:12px"><i class="fas fa-arrow-left"></i> Back</button>
     <div style="background:#1e293b;border-radius:16px;padding:30px;text-align:center;margin-bottom:14px">
       <div id="sl-reels" style="display:flex;gap:12px;justify-content:center;font-size:48px">🍒🍒🍒</div>
       <div id="sl-result" style="color:#94a3b8;font-size:13px;margin-top:12px">Spin to win!</div>
@@ -844,17 +726,16 @@ function viewSlots() {
       <label style="font-size:12px;color:#5B7B9A">Bet Amount</label>
       <input id="sl-bet" type="number" value="10" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
       <button onclick="slotsSpin()" style="width:100%;padding:14px;background:#4A8CD3;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">SPIN</button>
-    </div>
-  `;
+    </div>`;
 }
-const SLOT_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
+const SLOT_SYMBOLS = ['🍒','🍋','🔔','⭐','💎','7️⃣'];
 async function slotsSpin() {
   if (S.slots.spinning) return;
   const bet = n($('#sl-bet').value);
-  if (bet < 1) return toast('Bet too small', 'error');
-  if (bet > n(S.user.balance)) return toast('Insufficient balance', 'error');
+  if (bet < 1) return toast('Bet too small','error');
+  if (bet > n(S.user.balance)) return toast('Insufficient balance','error');
   S.slots.spinning = true;
-  db.ref('users/' + S.uid + '/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
+  db.ref('users/'+S.uid+'/balance').transaction(c => n(c) >= bet ? n(c) - bet : undefined);
   const rtp = await getSlotsRTP();
   const reels = $('#sl-reels');
   const spinInt = setInterval(() => {
@@ -867,7 +748,7 @@ async function slotsSpin() {
     let symbols;
     if (win) {
       const s = SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];
-      symbols = [s, s, s];
+      symbols = [s,s,s];
     } else {
       symbols = [0,0,0].map(() => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)]);
       if (symbols[0] === symbols[1] && symbols[1] === symbols[2])
@@ -876,10 +757,10 @@ async function slotsSpin() {
     if (reels) reels.textContent = symbols.join('');
     const payout = win ? bet * 10 : 0;
     if (payout > 0) {
-      await db.ref('users/' + S.uid + '/balance').transaction(c => n(c) + payout);
+      await db.ref('users/'+S.uid+'/balance').transaction(c => n(c) + payout);
       const r = $('#sl-result');
       if (r) r.textContent = `Won ৳${fmt(payout)}!`;
-      toast(`Won ৳${fmt(payout)}`, 'success');
+      toast(`Won ৳${fmt(payout)}`,'success');
     } else {
       const r = $('#sl-result');
       if (r) r.textContent = 'No luck. Try again.';
@@ -888,9 +769,7 @@ async function slotsSpin() {
   }, 1500);
 }
 
-/* ═══════════════════════════════════════════════════════════
-   BOOTSTRAP
-   ═══════════════════════════════════════════════════════════ */
+/* BOOTSTRAP */
 async function bootstrap() {
   const s = await db.ref('settings').once('value');
   S.settings = s.val() || {};
@@ -899,31 +778,27 @@ async function bootstrap() {
   if (savedUid && savedPhone) {
     S.uid = savedUid;
     S.phone = savedPhone;
-    db.ref('chats/' + savedUid).update({ phone: savedPhone, uid: savedUid });
+    db.ref('chats/'+savedUid).update({phone:savedPhone,uid:savedUid}).catch(()=>{});
     attachListeners();
     renderApp();
   } else {
     renderLogin();
   }
 }
-
 function renderLogin() {
   const app = $('#app');
-  app.innerHTML = `
-    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(160deg,#f4f5f8,#e8f0f9,#dce8f4);font-family:Inter,sans-serif">
-      <div style="background:#fff;border-radius:20px;padding:36px 28px;width:100%;max-width:400px;box-shadow:0 25px 50px rgba(74,140,211,.18);border:1px solid #DDE5EE;text-align:center">
-        <div style="font-size:34px;font-weight:900;color:#4A8CD3;letter-spacing:-.5px">LV<span style="color:#00305F">666</span></div>
-        <h2 style="font-size:20px;font-weight:800;color:#00305F;margin:16px 0 4px">Welcome</h2>
-        <p style="font-size:13px;color:#5B7B9A;margin-bottom:22px">Login or create account</p>
-        <div style="position:relative;margin-bottom:14px">
-          <i class="fas fa-phone" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#94a3b8"></i>
-          <input id="login-phone" type="tel" placeholder="Phone number" style="width:100%;padding:14px 14px 14px 42px;border:1.5px solid #DDE5EE;border-radius:10px;font-size:14px;background:#f9fafb" onkeyup="if(event.key==='Enter')login()">
-        </div>
-        <button onclick="login()" style="width:100%;padding:14px;background:#4A8CD3;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer">Continue</button>
-        <p style="font-size:11px;color:#94a3b8;margin-top:18px"><i class="fas fa-shield-halved"></i> LV666 Secure Login</p>
+  app.innerHTML = `<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(160deg,#f4f5f8,#e8f0f9,#dce8f4);font-family:Inter,sans-serif">
+    <div style="background:#fff;border-radius:20px;padding:36px 28px;width:100%;max-width:400px;box-shadow:0 25px 50px rgba(74,140,211,.18);border:1px solid #DDE5EE;text-align:center">
+      <div style="font-size:34px;font-weight:900;color:#4A8CD3;letter-spacing:-.5px">LV<span style="color:#00305F">666</span></div>
+      <h2 style="font-size:20px;font-weight:800;color:#00305F;margin:16px 0 4px">Welcome</h2>
+      <p style="font-size:13px;color:#5B7B9A;margin-bottom:22px">Login or create account</p>
+      <div style="position:relative;margin-bottom:14px">
+        <i class="fas fa-phone" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#94a3b8"></i>
+        <input id="login-phone" type="tel" placeholder="Phone number" style="width:100%;padding:14px 14px 14px 42px;border:1.5px solid #DDE5EE;border-radius:10px;font-size:14px;background:#f9fafb" onkeyup="if(event.key==='Enter')login()">
       </div>
+      <button onclick="login()" style="width:100%;padding:14px;background:#4A8CD3;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer">Continue</button>
+      <p style="font-size:11px;color:#94a3b8;margin-top:18px"><i class="fas fa-shield-halved"></i> LV666 Secure Login</p>
     </div>
-  `;
+  </div>`;
 }
-
 document.addEventListener('DOMContentLoaded', bootstrap);

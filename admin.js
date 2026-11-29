@@ -1,27 +1,27 @@
 /* ═══════════════════════════════════════════════════════════
    LV666 ADMIN — Firebase config
-   (Copy the SAME config from your app.js)
    ═══════════════════════════════════════════════════════════ */
 const firebaseConfig = {
-  apiKey: "AIzaSyB9CF7K77_Oe0DQD1_muVdKYmqqD4D22dc",
-  authDomain: "lv666-af324.firebaseapp.com",
-  databaseURL: "https://lv666-af324-default-rtdb.firebaseio.com",
-  projectId: "lv666-af324",
-  storageBucket: "lv666-af324.firebasestorage.app",
-  messagingSenderId: "763877978854",
-  appId: "1:763877978854:web:a2d00783111a464b7d0127"
+  apiKey: "AIzaSyAf69U-MP2dnrbaZuKtgJePSYAQ53s569E",
+  authDomain: "lv666bd.firebaseapp.com",
+  databaseURL: "https://lv666bd-default-rtdb.firebaseio.com",
+  projectId: "lv666bd",
+  storageBucket: "lv666bd.firebasestorage.app",
+  messagingSenderId: "1078039522028",
+  appId: "1:1078039522028:web:798f2df83062edff5853c9"
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
 /* ─── Admin Credentials ─── */
-const DEFAULT_ADMIN = { id: "admin", pass: "Admin@2026" };
+const DEFAULT_ADMIN = { id: "scnoyon11@gmail.com", pass: "scnoyon11@" };
 const getAdminId = () => localStorage.getItem('adAdminId') || DEFAULT_ADMIN.id;
 const getAdminPass = () => localStorage.getItem('adAdminPass') || DEFAULT_ADMIN.pass;
 
 /* ─── State ─── */
 let USERS = {}, CHATS = {}, DEPOSITS = {}, WITHDRAWS = {};
 let GAMES = {}, BANNERS = {}, NOTIFS = {}, SETTINGS = {};
+let GAMECTRL = {};
 let activeChatUid = null, chatListener = null;
 let depFilter = 'pending', withFilter = 'pending';
 
@@ -69,11 +69,17 @@ function adTab(tab, el) {
   const t = document.getElementById('tab-' + tab);
   if (t) t.classList.remove('hidden-el');
   const titles = {
-    dashboard:['Dashboard','Platform overview'], users:['Users','Manage user accounts'],
-    chat:['Live Chat','Real-time support'], deposits:['Deposits','Approve / reject deposits'],
-    withdraws:['Withdraws','Approve / reject withdraws'], games:['Games','Manage game library'],
-    banners:['Banners','Homepage banners'], notifications:['Notifications','Broadcast messages'],
-    settings:['Settings','Platform config'], security:['Security','Admin credentials']
+    dashboard:['Dashboard','Platform overview'],
+    users:['Users','Manage user accounts'],
+    chat:['Live Chat','Real-time support'],
+    deposits:['Deposits','Approve / reject deposits'],
+    withdraws:['Withdraws','Approve / reject withdraws'],
+    gamecontrol:['Game Control','Control game outcomes in real time'],
+    games:['Games','Manage game library'],
+    banners:['Banners','Homepage banners'],
+    notifications:['Notifications','Broadcast messages'],
+    settings:['Settings','Platform config'],
+    security:['Security','Admin credentials']
   };
   document.getElementById('adTitle').textContent = titles[tab][0];
   document.getElementById('adSub').textContent = titles[tab][1];
@@ -95,6 +101,7 @@ function adInit() {
   db.ref('games').on('value', s => { GAMES = s.val()||{}; renderGames(); });
   db.ref('banners').on('value', s => { BANNERS = s.val()||{}; renderBanners(); });
   db.ref('notifications').on('value', s => { NOTIFS = s.val()||{}; renderNotifHistory(); });
+  db.ref('gameControl').on('value', s => { GAMECTRL = s.val()||{}; renderGameControl(); });
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -160,7 +167,7 @@ function renderUsers() {
       <td>${u.phone||'-'}</td>
       <td><b>৳${parseFloat(u.balance||0).toFixed(2)}</b></td>
       <td><span class="ad-pill ${u.status==='blocked'?'red':'green'}">${u.status||'active'}</span></td>
-      <td style="font-size:11px;color:#64748b">${u.joined?new Date(u.joined).toLocaleDateString():'-'}</td>
+      <td style="font-size:11px;color:#5B7B9A">${u.joined?new Date(u.joined).toLocaleDateString():'-'}</td>
       <td>
         <button class="ad-action-btn" onclick="openEditUser('${u.uid}')">Edit</button>
         <button class="ad-action-btn ${u.status==='blocked'?'approve':'reject'}" onclick="toggleBlock('${u.uid}')">${u.status==='blocked'?'Unblock':'Block'}</button>
@@ -244,7 +251,6 @@ function approveDep(id) {
   if (!confirm(`Approve ৳${d.amount} deposit for ${d.phone}?`)) return;
   const amount = parseFloat(d.amount)||0;
   const uid = d.uid;
-  // Get user current balance & add
   db.ref(`users/${uid}/balance`).transaction(cur=>{
     return (parseFloat(cur)||0) + amount;
   }).then(()=>{
@@ -280,7 +286,7 @@ function renderWithdraws() {
     <tr>
       <td>${w.phone||'-'}</td>
       <td><b>৳${parseFloat(w.amount||0).toFixed(2)}</b></td>
-      <td>${w.number||'-'} <br><small style="color:#64748b">${w.method||''}</small></td>
+      <td>${w.number||'-'} <br><small style="color:#5B7B9A">${w.method||''}</small></td>
       <td><span class="ad-pill ${w.status==='approved'?'green':w.status==='rejected'?'red':'yellow'}">${w.status||'pending'}</span></td>
       <td style="font-size:11px">${w.time?new Date(w.time).toLocaleString():'-'}</td>
       <td>
@@ -294,7 +300,6 @@ function renderWithdraws() {
 function approveWith(id) {
   const w = WITHDRAWS[id]; if (!w) return;
   if (!confirm(`Approve ৳${w.amount} withdraw for ${w.phone}?`)) return;
-  // Balance already deducted when user requested; just mark approved
   db.ref(`withdraws/${id}/status`).set('approved');
   db.ref(`withdraws/${id}/approvedAt`).set(Date.now());
   adToast('Withdraw approved','success');
@@ -304,7 +309,6 @@ function rejectWith(id) {
   if (!confirm(`Reject withdraw? ৳${w.amount} will be refunded.`)) return;
   const amount = parseFloat(w.amount)||0;
   const uid = w.uid;
-  // Refund balance
   db.ref(`users/${uid}/balance`).transaction(cur=>{
     return (parseFloat(cur)||0) + amount;
   }).then(()=>{
@@ -348,7 +352,6 @@ function openChat(uid) {
   document.getElementById('chatHeaderName').textContent = phone;
   document.getElementById('chatHeaderPhone').textContent = 'UID: ' + uid;
 
-  // Mark read
   db.ref(`chats/${uid}/unreadAdmin`).set(false);
 
   if (chatListener) db.ref(`chats/${uid}/messages`).off('value', chatListener);
@@ -397,6 +400,204 @@ function updateBadges() {
 }
 
 function escapeHtml(s) { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+/* ═══════════════════════════════════════════════════════════
+   GAME CONTROL
+   ═══════════════════════════════════════════════════════════ */
+function gcSwitch(name, el) {
+  document.querySelectorAll('#gcTabs button').forEach(b => b.classList.remove('on'));
+  if (el) el.classList.add('on');
+  document.querySelectorAll('.gc-panel').forEach(p => p.classList.add('hidden-el'));
+  const p = document.getElementById('gc-' + name);
+  if (p) p.classList.remove('hidden-el');
+}
+
+function gcSetMode(game, isManual) {
+  const update = { mode: isManual ? 'manual' : 'auto' };
+  if (!isManual) update.nextRoundForced = null;
+  db.ref(`gameControl/${game}`).update(update)
+    .then(() => adToast(`${game}: ${isManual ? 'Manual' : 'Auto'} mode`, 'success'));
+}
+
+function gcClearForce(game) {
+  const update = { nextRoundForced: null };
+  if (game === 'wingo') update.nextColorForced = null;
+  if (game === 'chickenroad') update.nextBombs = null;
+  if (game === 'mines') update.nextMines = null;
+  db.ref(`gameControl/${game}`).update(update)
+    .then(() => adToast(`${game}: Force cleared`, 'success'));
+}
+
+/* ---- AVIATOR ---- */
+function gcAvPreset(x) {
+  const el = document.getElementById('gc-av-value');
+  if (el) el.value = x;
+  gcAvForce();
+}
+function gcAvForce() {
+  const v = parseFloat(document.getElementById('gc-av-value').value);
+  if (!v || v < 1) return alert('Crash value must be ≥ 1.0');
+  db.ref('gameControl/aviator').update({
+    mode: 'manual',
+    nextRoundForced: v,
+    forceSetAt: Date.now()
+  }).then(() => adToast(`Aviator locked at ${v.toFixed(2)}x`, 'success'));
+}
+function gcAvSaveRange() {
+  const min = parseFloat(document.getElementById('gc-av-min').value) || 1.0;
+  const max = parseFloat(document.getElementById('gc-av-max').value) || 100.0;
+  if (min < 1) return alert('Min must be ≥ 1.0');
+  if (max <= min) return alert('Max must be greater than Min');
+  db.ref('gameControl/aviator').update({ minCrash: min, maxCrash: max })
+    .then(() => adToast(`Auto range: ${min}x – ${max}x`, 'success'));
+}
+
+/* ---- WINGO ---- */
+function gcWgForce(n) {
+  db.ref('gameControl/wingo').update({
+    mode: 'manual',
+    nextRoundForced: parseInt(n),
+    nextColorForced: null,
+    forceSetAt: Date.now()
+  }).then(() => adToast(`Wingo locked → ${n}`, 'success'));
+}
+function gcWgForceColor(c) {
+  db.ref('gameControl/wingo').update({
+    mode: 'manual',
+    nextRoundForced: null,
+    nextColorForced: c,
+    forceSetAt: Date.now()
+  }).then(() => adToast(`Wingo color → ${c}`, 'success'));
+}
+
+/* ---- CHICKEN ROAD ---- */
+function gcCrForce() {
+  const s = document.getElementById('gc-cr-bombs').value.trim();
+  if (!s) return alert('Enter bomb positions');
+  const bombs = s.split(',').map(x => parseInt(x.trim())).filter(x => !isNaN(x) && x > 0);
+  if (!bombs.length) return alert('Invalid bomb positions');
+  db.ref('gameControl/chickenroad').update({
+    mode: 'manual',
+    nextBombs: bombs,
+    forceSetAt: Date.now()
+  }).then(() => adToast(`Chicken Road bombs: ${bombs.join(', ')}`, 'success'));
+}
+
+/* ---- MINES ---- */
+function gcMnForce() {
+  const s = document.getElementById('gc-mn-pos').value.trim();
+  if (!s) return alert('Enter mine positions');
+  const pos = s.split(',').map(x => parseInt(x.trim())).filter(x => !isNaN(x) && x > 0);
+  if (!pos.length) return alert('Invalid positions');
+  db.ref('gameControl/mines').update({
+    mode: 'manual',
+    nextMines: pos,
+    forceSetAt: Date.now()
+  }).then(() => adToast(`Mines: ${pos.join(', ')}`, 'success'));
+}
+
+/* ---- SLOTS ---- */
+function gcSlSave() {
+  const rtp = parseInt(document.getElementById('gc-sl-rtp').value);
+  db.ref('gameControl/slots').update({ rtp })
+    .then(() => adToast(`Slots RTP set to ${rtp}%`, 'success'));
+}
+
+/* ---- RESET ALL ---- */
+function gcResetAll() {
+  if (!confirm('Reset ALL games to auto mode? This will clear all force values.')) return;
+  db.ref('gameControl').set({
+    aviator: { mode: 'auto', nextRoundForced: null, minCrash: 1.0, maxCrash: 100.0 },
+    wingo: { mode: 'auto', nextRoundForced: null, nextColorForced: null },
+    chickenroad: { mode: 'auto', nextBombs: null },
+    mines: { mode: 'auto', nextMines: null },
+    slots: { rtp: 95 }
+  }).then(() => adToast('All games reset to auto', 'success'));
+}
+
+/* ---- RENDER (auto-updates from Firebase) ---- */
+function renderGameControl() {
+  const gc = GAMECTRL || {};
+  const active = document.activeElement;
+  const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  const setVal = (id, v) => {
+    const e = document.getElementById(id);
+    if (e && active !== e && v != null) e.value = v;
+  };
+
+  /* Aviator */
+  const av = gc.aviator || {};
+  const avManual = document.getElementById('gc-av-manual');
+  if (avManual && active !== avManual) avManual.checked = av.mode === 'manual';
+  setVal('gc-av-min', av.minCrash);
+  setVal('gc-av-max', av.maxCrash);
+
+  const avActive = document.getElementById('gc-av-active');
+  if (avActive) avActive.classList.toggle('hidden-el', !(av.mode === 'manual' && av.nextRoundForced));
+  setTxt('gc-av-active-val', av.nextRoundForced ? av.nextRoundForced.toFixed(2) + 'x' : '—');
+
+  setTxt('gc-av-mode', av.mode === 'manual' ? 'Manual' : 'Auto');
+  setTxt('gc-av-pending', av.mode === 'manual' && av.nextRoundForced ? av.nextRoundForced.toFixed(2) + 'x' : '—');
+  setTxt('gc-av-last', av.lastCrash ? av.lastCrash.toFixed(2) + 'x' : '—');
+  setTxt('gc-av-lasttime', av.lastCrashTime ? new Date(av.lastCrashTime).toLocaleTimeString() : '—');
+
+  const hist = av.history ? Object.values(av.history).sort((a,b) => b.time - a.time).slice(0, 12) : [];
+  const hEl = document.getElementById('gc-av-history');
+  if (hEl) {
+    hEl.innerHTML = hist.length
+      ? hist.map(h => `<span class="gc-hist-chip ${h.crash >= 2 ? 'big' : ''}">${(h.crash||0).toFixed(2)}x</span>`).join('')
+      : '<span style="color:#94a3b8;font-size:12px">No rounds yet</span>';
+  }
+
+  /* Wingo */
+  const wg = gc.wingo || {};
+  const wgManual = document.getElementById('gc-wg-manual');
+  if (wgManual && active !== wgManual) wgManual.checked = wg.mode === 'manual';
+
+  const wgActive = document.getElementById('gc-wg-active');
+  const wgHasForce = wg.mode === 'manual' && (wg.nextRoundForced != null || wg.nextColorForced);
+  if (wgActive) wgActive.classList.toggle('hidden-el', !wgHasForce);
+  setTxt('gc-wg-active-val', wg.nextRoundForced != null ? wg.nextRoundForced : (wg.nextColorForced || '—'));
+
+  setTxt('gc-wg-mode', wg.mode === 'manual' ? 'Manual' : 'Auto');
+  setTxt('gc-wg-pending', wgHasForce
+    ? (wg.nextRoundForced != null ? wg.nextRoundForced : (wg.nextColorForced || '—'))
+    : '—');
+  setTxt('gc-wg-last', wg.lastResult != null ? wg.lastResult : '—');
+  setTxt('gc-wg-lasttime', wg.lastResultTime ? new Date(wg.lastResultTime).toLocaleTimeString() : '—');
+
+  /* Chicken Road */
+  const cr = gc.chickenroad || {};
+  const crManual = document.getElementById('gc-cr-manual');
+  if (crManual && active !== crManual) crManual.checked = cr.mode === 'manual';
+  const crActive = document.getElementById('gc-cr-active');
+  const crHasForce = cr.mode === 'manual' && Array.isArray(cr.nextBombs) && cr.nextBombs.length;
+  if (crActive) crActive.classList.toggle('hidden-el', !crHasForce);
+  setTxt('gc-cr-active-val', crHasForce ? cr.nextBombs.join(', ') : '—');
+
+  /* Mines */
+  const mn = gc.mines || {};
+  const mnManual = document.getElementById('gc-mn-manual');
+  if (mnManual && active !== mnManual) mnManual.checked = mn.mode === 'manual';
+  const mnActive = document.getElementById('gc-mn-active');
+  const mnHasForce = mn.mode === 'manual' && Array.isArray(mn.nextMines) && mn.nextMines.length;
+  if (mnActive) mnActive.classList.toggle('hidden-el', !mnHasForce);
+  setTxt('gc-mn-active-val', mnHasForce ? mn.nextMines.join(', ') : '—');
+
+  /* Slots */
+  const sl = gc.slots || {};
+  const slRtp = document.getElementById('gc-sl-rtp');
+  if (slRtp && active !== slRtp && sl.rtp) {
+    slRtp.value = sl.rtp;
+    const valEl = document.getElementById('gc-sl-rtp-val');
+    if (valEl) valEl.textContent = sl.rtp + '%';
+  }
+
+  /* Live bar */
+  setTxt('gcLastAviator', av.lastCrash ? av.lastCrash.toFixed(2) + 'x' : '—');
+  setTxt('gcLastWingo', wg.lastResult != null ? wg.lastResult : '—');
+  setTxt('gcLastUpdate', new Date().toLocaleTimeString());
+}
 
 /* ═══════════════════════════════════════════════════════════
    GAMES

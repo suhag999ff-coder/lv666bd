@@ -205,8 +205,11 @@ function viewGames() {
 function viewWallet() {
   const minD = S.settings.minDeposit || 100;
   const minW = S.settings.minWithdraw || 500;
-  const hasBkash = S.settings.bkash?.on !== false;
-  const hasNagad = S.settings.nagad?.on !== false;
+  const getNum = m => S.settings[m]?.number || (m === 'bkash' ? '01619908049' : (m === 'nagad' || m === 'rocket') ? '+8801619908049' : '');
+  const methods = ['bkash','nagad','rocket'].filter(m => S.settings[m]?.on !== false);
+  const methodOpts = methods.length
+    ? methods.map(m => `<option value="${m}">${m.charAt(0).toUpperCase()+m.slice(1)} — ${esc(getNum(m))}</option>`).join('')
+    : '<option value="">No methods available</option>';
   return `<div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:20px;text-align:center;margin-bottom:14px">
       <div style="font-size:12px;color:#5B7B9A">Current Balance</div>
       <div style="font-size:32px;font-weight:800;color:#4A8CD3">৳${fmt(S.user.balance)}</div>
@@ -214,9 +217,7 @@ function viewWallet() {
     <h3 style="font-size:15px;font-weight:700;margin:16px 0 10px;color:#00305F">Deposit</h3>
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px">
       <label style="font-size:12px;color:#5B7B9A">Method</label>
-      <select id="dep-method" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
-        ${hasBkash?'<option value="bkash">bKash</option>':''}${hasNagad?'<option value="nagad">Nagad</option>':''}
-      </select>
+      <select id="dep-method" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">${methodOpts}</select>
       <label style="font-size:12px;color:#5B7B9A">Amount (min ৳${minD})</label>
       <input id="dep-amount" type="number" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
       <button onclick="submitDeposit()" style="width:100%;padding:12px;background:#4A8CD3;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Submit Deposit</button>
@@ -225,9 +226,7 @@ function viewWallet() {
     <div style="background:#fff;border:1px solid #DDE5EE;border-radius:12px;padding:16px">
       ${S.settings.withdrawOn === false ? '<div style="color:#dc2626;font-weight:700">Withdraw disabled</div>' : `
       <label style="font-size:12px;color:#5B7B9A">Method</label>
-      <select id="wit-method" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
-        ${hasBkash?'<option value="bkash">bKash</option>':''}${hasNagad?'<option value="nagad">Nagad</option>':''}
-      </select>
+      <select id="wit-method" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">${methodOpts}</select>
       <label style="font-size:12px;color:#5B7B9A">Your Number</label>
       <input id="wit-number" type="tel" style="width:100%;padding:10px;border:1px solid #DDE5EE;border-radius:8px;margin:6px 0 10px;font-size:14px">
       <label style="font-size:12px;color:#5B7B9A">Amount (min ৳${minW})</label>

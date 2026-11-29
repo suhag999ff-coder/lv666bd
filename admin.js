@@ -344,6 +344,7 @@ function renderChatList() {
 }
 
 function openChat(uid) {
+const prevUid = activeChatUid;
   activeChatUid = uid;
   const user = USERS[uid]||{};
   const c = CHATS[uid]||{};
@@ -354,7 +355,7 @@ function openChat(uid) {
 
   db.ref(`chats/${uid}/unreadAdmin`).set(false);
 
-  if (chatListener) db.ref(`chats/${uid}/messages`).off('value', chatListener);
+  if (chatListener && prevUid) db.ref(`chats/${prevUid}/messages`).off('value', chatListener);
   chatListener = db.ref(`chats/${uid}/messages`).on('value', snap=>{
     const msgs = snap.val()||{};
     const win = document.getElementById('chatWindow');

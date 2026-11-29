@@ -15,6 +15,16 @@
 }
 body { background:var(--bg); color:var(--text); }
 .hidden-el { display:none !important; }
+/* ─── Avatar base (chat header fix) ─── */
+.ad-av {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--brand); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 14px; flex-shrink: 0;
+}
+
+/* ─── Chat smooth scroll ─── */
+.ad-chat-window { scroll-behavior: smooth; }
 input, select, textarea, button { outline:none; font-family:inherit; }
 
 .ad-brand { font-size:22px; font-weight:900; color:var(--brand); letter-spacing:-.5px; }
